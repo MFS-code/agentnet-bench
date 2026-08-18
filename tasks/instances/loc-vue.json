@@ -1,0 +1,75 @@
+[
+  {
+    "id": "loc-core-01",
+    "family": "localization",
+    "repo": "vuejs/core",
+    "prNumber": 15010,
+    "prUrl": "https://github.com/vuejs/core/pull/15010",
+    "issueNumber": 15009,
+    "mergedAt": "2026-07-16T00:16:36Z",
+    "baseCommit": "c0606e91798c8dca4f33d101e1dd836d672592c1",
+    "promptSource": "pr-body",
+    "promptText": "fix(runtime-dom): respect current select model type\n\n### Summary\n\n`v-model` on `<select multiple>` must respect the current model collection type when the bound value switches between `Array` and `Set`.\n\n`vModelSelect` previously captured `isSet(value)` once in the directive `created` hook. If the model started as an Array and was later replaced with a Set, the next user-triggered change still emitted an Array. The reverse direction has the same stale-type behavior.\n\n### Reproduction\n\n1. Bind `<select multiple v-model>` to an Array.\n2. Replace the model with a Set at runtime.\n3. Change the selection in the UI.\n4. The emitted value becomes an Array again instead of staying a Set.\n\nThe same issue also happens in reverse when switching from Set to Array.",
+    "groundTruthFiles": [
+      "packages/runtime-dom/src/directives/vModel.ts"
+    ],
+    "derivedFrom": "pr-vue-01",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-core-02",
+    "family": "localization",
+    "repo": "vuejs/core",
+    "prNumber": 15082,
+    "prUrl": "https://github.com/vuejs/core/pull/15082",
+    "issueNumber": 15081,
+    "mergedAt": "2026-07-16T00:19:40Z",
+    "baseCommit": "9e03beb6b4c85a9d5b49b731c08263aa648e2a2a",
+    "promptSource": "pr-body",
+    "promptText": "fix(hydration): pass namespace when patching dynamic props\n\nDuring hydration, dynamic props are force-patched, but `hydrateElement` calls `patchProp` with an undefined namespace. runtime-dom derives `isSVG` from that namespace, so SVG/MathML elements are treated as HTML and read-only props (`width`, `height`, `viewBox`, …) are set as DOM properties, which throws:\n\n> [Vue warn]: Failed setting prop \"viewBox\" on `<svg>`: value 0 0 24 24 is invalid.\n> TypeError: Cannot set property viewBox of #`<SVGSVGElement>` which has only a getter\n\nRegression range: 3.5.35 is unaffected; 3.5.39 is broken.\n\n### Testing\n\nAdd a regression test that hydrates an `<svg>` with dynamic `width`/`height`/`viewBox` and asserts they are applied as attributes.",
+    "groundTruthFiles": [
+      "packages/runtime-core/src/hydration.ts"
+    ],
+    "derivedFrom": "pr-vue-03",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-core-03",
+    "family": "localization",
+    "repo": "vuejs/core",
+    "prNumber": 15084,
+    "prUrl": "https://github.com/vuejs/core/pull/15084",
+    "issueNumber": 15083,
+    "mergedAt": "2026-07-16T00:20:06Z",
+    "baseCommit": "9e03beb6b4c85a9d5b49b731c08263aa648e2a2a",
+    "promptSource": "pr-body",
+    "promptText": "fix(reactivity): handle effect removal during scope stop\n\n### Description\n\nFix a runtime crash in EffectScope (`TypeError: Cannot read properties of undefined`).\n\n### Cause\n\nWhen a parent scope stops, pauses, or resumes, it iterates over `this.scopes` using a cached length. If a child's cleanup callback (`onScopeDispose`) stops a sibling scope, the sibling removes itself from `parent.scopes` dynamically. This shrinks the array, causing the parent loop to access an out-of-bounds index (`undefined`) and crash.",
+    "groundTruthFiles": [
+      "packages/reactivity/src/effectScope.ts"
+    ],
+    "derivedFrom": "pr-vue-04",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-core-04",
+    "family": "localization",
+    "repo": "vuejs/core",
+    "prNumber": 15177,
+    "prUrl": "https://github.com/vuejs/core/pull/15177",
+    "issueNumber": null,
+    "mergedAt": "2026-08-04T07:44:17Z",
+    "baseCommit": "b5f8518379b77c3b62a7a9d2b52f6c76cda09bd5",
+    "promptSource": "pr-body",
+    "promptText": "fix(slots): handle nullish v-bind slot props\n\n## What this fixes\n\nRendering a `<slot>` whose `v-bind` expression evaluates to `null`/`undefined` throws:\n\n```\nTypeError: Cannot read properties of null (reading 'key')\n    at renderSlot (runtime-core.esm-bundler.js)\n```\n\n`null` is accepted for `v-bind` everywhere else in Vue. `renderSlot` is the only consumer that assumes an object.\n\n## Reproduction\n\n```vue\n<!-- Child.vue -->\n<div>\n  <template v-if=\"error\"><p>{{ error }}</p></template>\n  <template v-else>\n    <slot v-bind=\"value\" name=\"scoped\">fallback</slot>\n  </template>\n</div>\n```\n\nMounting this component with `value === null` results in an error and no fallback being displayed. The same behavior must work for client-side, SSR, and custom-element slot paths.",
+    "groundTruthFiles": [
+      "packages/runtime-core/src/helpers/renderSlot.ts",
+      "packages/server-renderer/src/helpers/ssrRenderSlot.ts"
+    ],
+    "derivedFrom": "pr-vue-05",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  }
+]

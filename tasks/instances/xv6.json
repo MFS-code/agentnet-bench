@@ -1,0 +1,28 @@
+[
+  {
+    "id": "an-xv6-03",
+    "family": "feature-by-analogy",
+    "repo": "mit-pdos/xv6-riscv",
+    "prNumber": null,
+    "prUrl": null,
+    "issueNumber": null,
+    "mergedAt": null,
+    "baseCommit": "9dd28f5e3526197b65a58306ce90248647c77777",
+    "promptSource": "designed",
+    "promptText": "Add a getppid() system call to this xv6-riscv operating system. It must return the process ID of the calling process's parent, and it must be callable from user programs as int getppid(void). Wire it up completely, end to end, so that a freshly written user program using getppid() compiles and runs correctly. Be careful to read the parent process field in a way that is safe with respect to xv6's locking discipline.",
+    "groundTruthFiles": [
+      "kernel/syscall.h",
+      "kernel/syscall.c",
+      "kernel/sysproc.c",
+      "user/user.h",
+      "user/usys.pl"
+    ],
+    "testFiles": [],
+    "diffStat": { "files": 5, "additions": 20, "deletions": 0 },
+    "validateCmd": "bash ${BENCH_ROOT}/tasks/validators/xv6/run-validator.sh .",
+    "dockerImage": null,
+    "status": "verified",
+    "flags": ["heldout-validator", "memorization-resistant"],
+    "notes": "Validator is self-contained (builds its own Docker image, injects held-out getppidtest.c and UPROGS entry, boots qemu, also runs usertests -q). Verified 2026-08-08: exit 2 on bare base, pass on reference patch, ~62s wall. groundTruthFiles here describe the reference patch footprint for localization scoring only; validation is behavioral."
+  }
+]

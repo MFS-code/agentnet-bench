@@ -1,0 +1,29 @@
+[
+  {
+    "id": "pr-curl-01",
+    "family": "pr-replay",
+    "repo": "curl/curl",
+    "prNumber": 20545,
+    "prUrl": "https://github.com/curl/curl/pull/20545",
+    "issueNumber": 20482,
+    "mergedAt": "2026-02-09T11:33:12Z",
+    "baseCommit": "afe9fdd1eb8b6ed7dbde54e0a5d48087b0c0b805",
+    "promptSource": "issue",
+    "promptText": "digest: SASL DIGEST-MD5 response does not escape realm/nonce values\n\n## Summary\n\n`Curl_auth_create_digest_md5_message()` inserts server-provided `realm` and `nonce` values into the SASL DIGEST-MD5 response without escaping double-quote or backslash characters.\n\n## Reproduction\n\n1. Set up an SMTP server advertising `AUTH DIGEST-MD5`\n2. Send a challenge containing `realm=\"test\\\"break\"` (valid escaped quote per RFC 2831)\n3. Decode curl's base64 SASL response\n\n**Expected response:** `realm=\"test\\\"break\"`\n**Actual response:** `realm=\"test\"break\"` — an unescaped quote breaks the quoted-string format\n\nA crafted `nonce` value can also inject arbitrary top-level fields into the response.\n\n## Affected protocols\n\nSMTP, IMAP, POP3 — all protocols using SASL DIGEST-MD5.",
+    "groundTruthFiles": [
+      "lib/vauth/digest.c"
+    ],
+    "testFiles": [
+      "tests/data/test907"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 19,
+      "deletions": 9
+    },
+    "validateHint": "make test TFLAGS='907'",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; issue text is retained with code-level patch instructions removed. File list verified via GitHub API.",
+    "ticketUrl": null
+  }
+]

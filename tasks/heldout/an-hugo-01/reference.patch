@@ -1,0 +1,37 @@
+diff --git a/tpl/strings/init.go b/tpl/strings/init.go
+index f60e5960a..44c8e2a8c 100644
+--- a/tpl/strings/init.go
++++ b/tpl/strings/init.go
+@@ -190,6 +190,11 @@ func init() {
+ 			[][2]string{},
+ 		)
+ 
++		ns.AddMethodMapping(ctx.SplitN,
++			[]string{"splitn"},
++			[][2]string{},
++		)
++
+ 		ns.AddMethodMapping(ctx.Substr,
+ 			[]string{"substr"},
+ 			[][2]string{
+diff --git a/tpl/strings/strings.go b/tpl/strings/strings.go
+index 6c2ca5f0a..7be5695d4 100644
+--- a/tpl/strings/strings.go
++++ b/tpl/strings/strings.go
+@@ -368,6 +368,16 @@ func (ns *Namespace) Split(a any, delimiter string) ([]string, error) {
+ 	return strings.Split(aStr, delimiter), nil
+ }
+ 
++// SplitN slices an input string into at most n substrings separated by delimiter.
++func (ns *Namespace) SplitN(a any, delimiter string, n int) ([]string, error) {
++	aStr, err := cast.ToStringE(a)
++	if err != nil {
++		return []string{}, err
++	}
++
++	return strings.SplitN(aStr, delimiter, n), nil
++}
++
+ // Substr extracts parts of a string, beginning at the character at the specified
+ // position, and returns the specified number of characters.
+ //

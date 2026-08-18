@@ -1,0 +1,26 @@
+[
+  {
+    "id": "an-hugo-01",
+    "family": "feature-by-analogy",
+    "repo": "gohugoio/hugo",
+    "prNumber": null,
+    "prUrl": null,
+    "issueNumber": null,
+    "mergedAt": null,
+    "baseCommit": "94f3908ec6a1618361ef07c61ac0402b7d21e07a",
+    "promptSource": "designed",
+    "promptText": "Add a strings.SplitN template function. It accepts an input value, a delimiter, and an integer n; convert the input to a string using the package's ordinary string-conversion behavior, then return at most n substrings split on the delimiter. Its behavior should match Go's strings.SplitN: for example, strings.SplitN \"a,b,c,d\" \",\" 2 returns [\"a\" \"b,c,d\"], n=0 returns an empty slice, and a negative n returns all substrings. Make it available under the strings namespace and as the lowercase global alias splitn.",
+    "groundTruthFiles": [
+      "tpl/strings/strings.go",
+      "tpl/strings/init.go"
+    ],
+    "testFiles": [],
+    "diffStat": { "files": 2, "additions": 15, "deletions": 0 },
+    "validateCmd": "bash ${BENCH_ROOT}/tasks/heldout/an-hugo-01/run-validator.sh .",
+    "dockerImage": null,
+    "heldoutDir": "tasks/heldout/an-hugo-01",
+    "status": "verified",
+    "flags": ["heldout-validator", "memorization-resistant"],
+    "notes": "Held-out validator copies a package-local Go test into tpl/strings and runs go test ./tpl/strings/.... Verified 2026-08-08: bare base failed to compile the held-out test; reference patch passed; 48.58s wall for both gates."
+  }
+]

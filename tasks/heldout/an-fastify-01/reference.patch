@@ -1,0 +1,29 @@
+diff --git a/lib/reply.js b/lib/reply.js
+index 057e0baa6..3d2a47e34 100644
+--- a/lib/reply.js
++++ b/lib/reply.js
+@@ -507,6 +507,14 @@ Reply.prototype.getDecorator = function (name) {
+   return decorator
+ }
+ 
++Reply.prototype.setDecorator = function (name, value) {
++  if (!decorators.hasKey(this, name) && !decorators.exist(this, name)) {
++    throw new FST_ERR_DEC_UNDECLARED(name, 'reply')
++  }
++
++  this[name] = value
++}
++
+ function preSerializationHook (reply, payload) {
+   if (reply[kRouteContext].preSerialization !== null) {
+     preSerializationHookRunner(
+diff --git a/types/reply.d.ts b/types/reply.d.ts
+index 6988794c5..35ba8a58c 100644
+--- a/types/reply.d.ts
++++ b/types/reply.d.ts
+@@ -126,4 +126,5 @@ export interface FastifyReply<
+   removeTrailer(key: string): FastifyReply<RouteGeneric, RawServer, RawRequest, RawReply, ContextConfig, SchemaCompiler,
+     TypeProvider>;
+   getDecorator<T>(name: string | symbol): T;
++  setDecorator<T = unknown>(name: string | symbol, value: T): void;
+ }

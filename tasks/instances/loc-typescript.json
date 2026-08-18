@@ -1,0 +1,694 @@
+[
+  {
+    "id": "loc-ts-01",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62438,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62438",
+    "issueNumber": 62434,
+    "mergedAt": "2025-09-11T19:14:31Z",
+    "baseCommit": "cdfc519b999d250252b227993980b2e45b98b46e",
+    "promptSource": "issue",
+    "promptText": "Fix incorrectly ignored dts file from project reference for resolution\n\n### \ud83d\udd0e Search Terms\n\nreferences\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions 5.8 and 5.9\n\n### \u23ef Playground Link\n\nhttps://github.com/dragomirtitian/ts-bug-report-project-references-paths\n\n### \ud83d\udcbb Code\n\n```ts\n// @fileName: common.d.ts\nexport type OnValue = (value: number) => void\n\n// --PRODUCER PROJECT--\n// @fileName: [redacted path]on\n{\n    \"compilerOptions\": {\n        \"strict\": true,\n        \"composite\": true,\n        \"module\": \"nodenext\",\n        \"moduleResolution\": \"nodenext\",\n        \"paths\": {\n            \"@common\": [\"[redacted path]\"]\n        },\n    }\n}\n// @filename: in-js.d.ts\nimport { OnValue } from \"@common\"\nexport interface ValueProducerDeclaration {\n    onValue: OnValue;\n}\n// @filename: index.ts\nexport { ValueProducerDeclaration } from \"./in-js\"\nimport { OnValue } from \"@common\"\nexport interface ValueProducerFromTs {\n    onValue: OnValue;\n}\n\n// --CONSUMER PROJECT--\n// @filename: [redacted path]on\n{\n    \"compilerOptions\": {\n        \"strict\": true,\n        \"module\": \"nodenext\",\n        \"moduleResolution\": \"nodenext\",\n        \"paths\": {\n            \"@producer\": [\"../producer/index\"]\n        },\n        \"declaration\": true,\n    },\n    \"references\": [\n        { \"path\": \"../producer\"}\n    ]\n}\n\n// @filename: [redacted path]\nimport { ValueProducerDeclaration, ValueProducerFromTs } from \"@producer\"\ndeclare let v: ValueProducerDeclaration;\n// n is implicitly any because onValue is actually any (despite what the tooltip says)\nv.onValue = (n) => {\n\n}\n\n// n is implicitly number as expected\ndeclare let v2: ValueProducerFromTs;\nv2.onValue = (n) => {\n\n}\n\n```\n### \ud83d\ude41 Actual behavior\n\nIn the consumer project `v.onValue` is essentially `any` and results in a no implicit any error on `n`. `v2.onValue` has the correct type.\n\n### \ud83d\ude42 Expected behavior\n\n`v.onValue` has correct type and no error occurs on `n`, as it did in 5.8\n\n### Additional information about the issue\n\nThe import from `@common` does not appear to be correctly resolved in the `in-js.d.ts` file from `producer` when it is referenced in `consumer`. If the import is in `index.ts` (a ts file) in producer it all works as expected. \n\nAdding the same path in `consumer` also fixes the issue, so it appears that `paths` from the consumer are being used to resolve imports in declarations from the producer.",
+    "groundTruthFiles": [
+      "src/compiler/program.ts",
+      "src/testRunner/unittests/tsbuild/moduleResolution.ts",
+      "tests/baselines/reference/tsbuild/moduleResolution/resolution-from-d.ts-of-referenced-project.js"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/program.ts",
+      "src/testRunner/unittests/tsbuild/moduleResolution.ts"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 386,
+      "deletions": 2
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-02",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 60528,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/60528",
+    "issueNumber": 60476,
+    "mergedAt": "2026-01-15T21:31:17Z",
+    "baseCommit": "9d364978d3e8e4de01bb2bec8083b58c1f710232",
+    "promptSource": "issue",
+    "promptText": "Fixed crash related to index type deferral on generic mapped types with name types\n\n### \ud83d\udd0e Search Terms\n\n\"Mapped type\", \"Recursive mapped type\", \"Recursive type\", \"RangeError: maximum call stack size exceeded\"\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions 5.3.3 and 5.4.5\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?ts=5.4.5#code/KYDwDg9gTgLgBDAnmYcBiAbAhjGwB2AKssADwDKEArlAMaqh74AmAznBAEYBWwtMAGjiEsUAObAYAPjgBeOAG8AUHDgBtANLBEcAJb44Aa20QAZnEo16cLOy07GBNnFYwo+sStVwA-Bep0wJraALpwjizsXLz8Xt6+cAAGACQK9gC+AHSpxohm6Ni4BMQoFAH0wYghQiLikjIAZC5uHumJcd4AXHD2Hd34wABuwFAhALQ+3bUSMADcSunzSkgo6LrAGMzkG3zw8sqqMFicGMDdru74YvOqpuub5y1X8+lKyyRwAILMzFDArOx9l5IK4AMIQZhnZqXa5eSGsWjuMAwXQQfCPGE3Gw-P4AjEeF5vFaoACqrBGckUXl0zH6VAAtpwRlj8Fh6VCLgSvFgcf9WN1vr8+YT3qtMDgmMBmGSKfJxUUiCRSDKoEI0Pctjt+FJ5gB6XXxQ0APR8QA\n\n### \ud83d\udcbb Code\n\n```ts\nexport type FlattenType<Source extends object, Target> = {\n  [Key in keyof Source as Key extends string\n    ? Source[Key] extends object\n      ? `${Key}.${keyof FlattenType<Source[Key], Target> & string}`\n      : Key\n    : never]-?: Target;\n};\n\ntype FieldSelect = {\n  table: string;\n  field: string;\n}\n\ntype Address = {\n  postCode: string;\n  description: string;\n  address: string;\n}\n\ntype User = {\n  id: number;\n  name: string;\n  address: Address;\n}\n\ntype FlattenedUser = FlattenType<User, FieldSelect>;\n//         ^?\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nCompilation crashes with \"RangeError: maximum call stack size exceeded\"\n\n### \ud83d\ude42 Expected behavior\n\nNo crash with the type working correctly or explicit error on the recursive type like \"Type instantiation is excessively deep and possibly infinite. ts(2589)\"\n\n### Additional information about the issue\n\nSame playground in version 5.3.3 where the type resolves with no crash\nhttps://www.typescriptlang.org/play/?ts=5.3.3#code/KYDwDg9gTgLgBDAnmYcBiAbAhjGwB2AKssADwDKEArlAMaqh74AmAznBAEYBWwtMAGjiEsUAObAYAPjgBeOAG8AUHDgBtANLBEcAJb44Aa20QAZnEo16cLOy07GBNnFYwo+sStVwA-Bep0wJraALpwjizsXLz8Xt6+cAAGACQK9gC+AHSpxohm6Ni4BMQoFAH0wYghQiLikjIAZC5uHumJcd4AXHD2Hd34wABuwFAhALQ+3bUSMADcSunzSkgo6LrAGMzkG3zw8sqqMFicGMDdru74YvOqpuub5y1X8+lKyyRwAILMzFDArOx9l5IK4AMIQZhnZqXa5eSGsWjuMAwXQQfCPGE3Gw-P4AjEeF5vFaoACqrBGckUXl0zH6VAAtpwRlj8Fh6VCLgSvFgcf9WN1vr8+YT3qtMDgmMBmGSKfJxUUiCRSDKoEI0Pctjt+FJ5gB6XXxQ0APR8QA\n\nWe ran into this crash when upgrading the ts version in our project.\n\nThere's a workaround based on the approach described in https://blog.swmansion.com/deep-flatten-typescript-type-c0d123028d82 which doesn't cause a crash on these versions.\n\nThe original type that caused the crash has mostly the same motivation as the blog post above. The provided snippet was simplified to a minimal reproducible example.",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "src/compiler/types.ts",
+      "tests/baselines/reference/keyRemappingKeyofResult.errors.txt",
+      "tests/baselines/reference/keyRemappingKeyofResult.js",
+      "tests/baselines/reference/keyRemappingKeyofResult.symbols",
+      "tests/baselines/reference/keyRemappingKeyofResult.types",
+      "tests/baselines/reference/keyRemappingKeyofResult2.symbols",
+      "tests/baselines/reference/keyRemappingKeyofResult2.types",
+      "tests/baselines/reference/mappedTypeAsClauseRecursiveNoCrash1.symbols",
+      "tests/baselines/reference/mappedTypeAsClauseRecursiveNoCrash1.types",
+      "tests/baselines/reference/mappedTypeConstraints2.errors.txt",
+      "tests/baselines/reference/mappedTypeConstraints2.js",
+      "tests/baselines/reference/mappedTypeConstraints2.symbols",
+      "tests/baselines/reference/mappedTypeConstraints2.types",
+      "tests/baselines/reference/substitutionTypeForIndexedAccessType2.js",
+      "tests/baselines/reference/substitutionTypeForIndexedAccessType2.symbols",
+      "tests/baselines/reference/substitutionTypeForIndexedAccessType2.types",
+      "tests/cases/compiler/keyRemappingKeyofResult.ts",
+      "tests/cases/compiler/keyRemappingKeyofResult2.ts",
+      "tests/cases/compiler/substitutionTypeForIndexedAccessType2.ts",
+      "tests/cases/conformance/types/mapped/mappedTypeAsClauseRecursiveNoCrash1.ts",
+      "tests/cases/conformance/types/mapped/mappedTypeConstraints2.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts",
+      "src/compiler/types.ts"
+    ],
+    "diffStat": {
+      "files": 22,
+      "additions": 723,
+      "deletions": 116
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-03",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62465,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62465",
+    "issueNumber": 62464,
+    "mergedAt": "2025-09-19T15:47:27Z",
+    "baseCommit": "e9bcbe6ef706e0b5a34678964988eb6a9cd86cc6",
+    "promptSource": "issue",
+    "promptText": "fix(error message): fixes issue in  error message TS1355\n\n### \ud83d\udd0e Search Terms\n\n\"A 'const' assertions can only be applied to references to enum members, or string, number, boolean, array, or object literals.\", \"TS1355\"\n\n### \ud83d\udd57 Version & Regression Information\n\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about error messages and typos\n\n\n### \u23ef Playground Link\n\n_No response_\n\n### \ud83d\udcbb Code\n\n```ts\n// Your code here\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nError reads \"A 'const' assertions can only be applied to references to enum members, or string, number, boolean, array, or object literals.\"\n\n### \ud83d\ude42 Expected behavior\n\nError should read \"A 'const' assertion can only be applied to references to enum members, or string, number, boolean, array, or object literals.\"\n\n### Additional information about the issue\n\nThe text of TypeScript error TS1355 is:\n\n`A 'const' assertions can only be applied to references to enum members, or string, number, boolean, array, or object literals.`\n\nNote \"**assertion_s_**\", plural. Since it's referring to a singular assertion, the text should be:\n\n`A 'const' assertion can only be applied to references to enum members, or string, number, boolean, array, or object literals.`",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "src/compiler/diagnosticMessages.json",
+      "tests/baselines/reference/constAssertions.errors.txt",
+      "tests/baselines/reference/constantEnumAssert.errors.txt"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts",
+      "src/compiler/diagnosticMessages.json"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 10,
+      "deletions": 10
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-04",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62351,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62351",
+    "issueNumber": 62343,
+    "mergedAt": "2025-09-09T18:22:55Z",
+    "baseCommit": "3f5c77f1f9da46dbfad7614ca6497fddaf03ed3e",
+    "promptSource": "issue",
+    "promptText": "Add missing Float16Array constructors\n\n### \ud83d\udd0e Search Terms\n\nFloat16Array\n\n### \ud83d\udd57 Version & Regression Information\n\n- Tried 5.9.2\n- I was unable to test this on prior versions because irrelevant\n\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?target=99#code/KYDwDg9gTgLgBDAnmYcAqzgBMCCUoCGiAwhAHYDOMUArgMYzRwC8AUHB3AD5wCSZMABx5CJclVoNo7TjwCqASwHD8RUpWr1GUGR3lKhxADYEAtilyqxGydt3c+AgIwA2EWvGapOzg8XO3K3UJLWlfHn4YAGYAJndrEO97fQFY+OCvO3C4ADEjCAIYV3TPWyYAenK4OghTU2ABBAALBQo4IyVUCBoYABpm1GB8JhqsYDaCAHciOAomiEmlAHNmwtz8wuKg0tCoOFa4Mgh4GvNChQAjI1RFmCa4Y6ah6p3vCmT1gui47Ztdj7yXxcABYSn9vABuVisUCQWAITDoTCWUQsD6RFSiD7+ITxbEGQTGMwWPHZSJbLHZHEUojo1I-SmyOA4tJWAEbIqBRl6T6FVnchyAwog+JQmHgaAnEwUNoYElWABqCmAkwA4g0hoUmABvewEKwAIRoADNjUMAFxweJG01DKG+C6IGDAADypoowBglrINFMFzt0N8NXB2gAFBQFAAvYD8A1O8be33+qAASjgut8vjurQAdPrRDazXtmIcVVbDSai+GozGyHHnRQU-bMxxsxQc47nW7jR74CWAAzNjgAX3sS09SpVAB40HBQM6yFhZcj4gA+UPEbSWuXYMGJbT9H2mACi13qAgoib9QxT2-T9iDnjgADdlZMWKX35voKG23mK7aUD9H+nauu6nqHr6p7AOeMCNkOmYgfG3a9nAADUJaviqHbxgAMg0Sx3AhvhQJ6NBQGQL5vnABCygho6juKcLwMaNBkAwCjkHA44wJOkwznOIALkuSLyqI675kQhYWuWBaVkM-TflA24rr8+7QLe6D3o+GhUWWJZkGWSmhpJiDSamCGkTA5GUVh760egUKjkAA\n\n### \ud83d\udcbb Code\n\n```ts\nexport type TypedArrayConstructor =\n    | Int8ArrayConstructor\n    | Uint8ArrayConstructor\n    | Uint8ClampedArrayConstructor\n    | Int16ArrayConstructor\n    | Uint16ArrayConstructor\n    | Int32ArrayConstructor\n    | Uint32ArrayConstructor\n    | Float16ArrayConstructor // comment this line out, the error codes away showing that Float16ArrayConstructor is not compatible with other constructors\n    | Float32ArrayConstructor\n    | Float64ArrayConstructor;\n\nexport type TypedArray =\n    | Int8Array\n    | Uint8Array\n    | Uint8ClampedArray\n    | Int16Array\n    | Uint16Array\n    | Int32Array\n    | Uint32Array\n    | Float16Array\n    | Float32Array\n    | Float64Array;\n\nexport class TypedArrayViewGenerator {\n    arrayBuffer: ArrayBuffer;\n    byteOffset: number;\n\n    constructor(sizeInBytes: number) {\n        this.arrayBuffer = new ArrayBuffer(sizeInBytes);\n        this.byteOffset = 0;\n    }\n    getView<T extends TypedArray>(Ctor: TypedArrayConstructor, numElements: number): T {\n        // gets an error here because `Float16Array` is not following the\n        // the same pattern as the other typed array views\n        const view = new Ctor(this.arrayBuffer, this.byteOffset, numElements);\n        this.byteOffset += view.byteLength;\n        return view as T;\n    }\n}\n\nexport function getView<T extends TypedArray>(arrayBuffer: ArrayBuffer, Ctor: TypedArrayConstructor): T {\n    // this gets an error too for the same reason\n    const view = new Ctor(arrayBuffer);\n    return view as T;\n}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\n`Float16Array` should behave the same as other typed array views like `Float32Array`, `Uint32Array` etc... It's not\n\n### \ud83d\ude42 Expected behavior\n\n`Float16Array` behaves the same as other typed array views like `Float32Array`, `Uint32Array` etc...\n\n### Additional information about the issue\n\n_No response_",
+    "groundTruthFiles": [
+      "src/lib/esnext.float16.d.ts",
+      "tests/cases/compiler/typedArrayConstructorOverloads.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/lib/esnext.float16.d.ts"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 3,
+      "deletions": 0
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-05",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62483,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62483",
+    "issueNumber": 62439,
+    "mergedAt": "2025-09-25T16:16:51Z",
+    "baseCommit": "904e7dd97dc8da1352c8e05d70829dff17c73214",
+    "promptSource": "issue",
+    "promptText": "Disable conditional exports fallbacks on `null` values\n\n### Demo Repo\n\nhttps://github.com/kraenhansen/typescript-issue-62439\n\n### Which of the following problems are you reporting?\n\nSomething else more complicated which I'll explain in more detail\n\n### Demonstrate the defect described above with a code sample.\n\nWhen a package declares a custom condition mapped to `null`:\n\n```jsonc\n{\n  // ...\n  \"exports\": {\n    \".\": {\n      \"my-condition\": null,\n      \"default\": \"[redacted path]\"\n    }\n  }\n}\n```\n\nThe package shouldn't be loadable when the TS config declares the condition:\n\n```jsonc\n{\n  // ...\n  \"compilerOptions\": {\n    \"customConditions\": [\"my-condition\"]\n  },\n}\n```\n\n```ts\n// consumer.ts\nimport { bar } from \"foo\"; // Should fail \ud83d\udca5\n```\n\n### Run `tsc --showConfig` and paste its output here\n\n```\n{\n    \"compilerOptions\": {\n        \"module\": \"node16\",\n        \"moduleResolution\": \"node16\",\n        \"customConditions\": [\n            \"my-condition\"\n        ],\n        \"target\": \"es2022\",\n        \"moduleDetection\": \"force\",\n        \"esModuleInterop\": true,\n        \"allowSyntheticDefaultImports\": true,\n        \"resolvePackageJsonExports\": true,\n        \"resolvePackageJsonImports\": true,\n        \"useDefineForClassFields\": true\n    },\n    \"files\": [\n        \"[redacted path]\"\n    ]\n}\n```\n\n### Run `tsc --traceResolution` and paste its output here\n\n```\n======== Resolving module 'foo' from '/[redacted path]'. ========\nExplicitly specified module resolution kind: 'Node16'.\nResolving in ESM mode with conditions 'import', 'types', 'node', 'my-condition'.\nFile '/[redacted path]on' exists according to earlier cached lookups.\nLoading module 'foo' from 'node_modules' folder, target file types: TypeScript, JavaScript, Declaration, JSON.\nSearching all ancestor node_modules directories for preferred extensions: TypeScript, Declaration.\nFound 'package.json' at '/[redacted path]on'.\nEntering conditional exports.\nMatched 'exports' condition 'my-condition'.\npackage.json scope '/redacted/typescript-issue-62438/node_modules/foo' explicitly maps specifier '.' to null.\nFailed to resolve under condition 'my-condition'.\nMatched 'exports' condition 'default'.\nUsing 'exports' subpath '.' with target '[redacted path]'.\nFile name '/[redacted path]' has a '.js' extension - stripping it.\nFile '/[redacted path]' does not exist.\nFile '/[redacted path]x' does not exist.\nFile '/[redacted path]' exists - use it as a name resolution result.\n'package.json' does not have a 'peerDependencies' field.\nResolved under condition 'default'.\nExiting conditional exports.\nResolving real path for '/[redacted path]', result '/[redacted path]'.\n======== Module name 'foo' was successfully resolved to '/[redacted path]' with Package ID '[redacted path]@0.1.0'. ========\n```\n\n(I skipped unrelated resolutions)\n\n### Paste the `package.json` of the *importing* module, if it exists\n\n```\n{\n  \"name\": \"ts-custom-condition-bug\",\n  \"private\": true,\n  \"version\": \"0.1.0\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"start\": \"node consumer.ts\",\n    \"start:condition\": \"node --conditions my-condition consumer.ts\",\n    \"tsc\": \"tsc --noEmit\",\n    \"trace\": \"tsc --noEmit --traceResolution\"\n  },\n  \"devDependencies\": {\n    \"typescript\": \"5.9.2\"\n  },\n  \"dependencies\": {\n    \"foo\": \"./foo\"\n  }\n}\n```\n\n### Paste the `package.json` of the *target* module, if it exists\n\n```\n{\n  \"name\": \"foo\",\n  \"version\": \"0.1.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": {\n      \"my-condition\": null,\n      \"default\": \"[redacted path]\"\n    }\n  }\n}\n```\n\n### Any other comments can go here\n\nIf a module declares an export condition with the `null` value and the resolution of this module match this export condition, the resolution should fail.\nThis however is not the behavior of the TypeScript compiler (v5.9.2).\nInstead of failing the resolution falls back on the `default` condition (see `--traceResolution` output below)\n\n```\n======== Resolving module 'foo' from '/[redacted path]'. ========\nExplicitly specified module resolution kind: 'Node16'.\nResolving in ESM mode with conditions 'import', 'types', 'node', 'my-condition'.\nFile '/[redacted path]on' exists according to earlier cached lookups.\nLoading module 'foo' from 'node_modules' folder, target file types: TypeScript, JavaScript, Declaration, JSON.\nSearching all ancestor node_modules directories for preferred extensions: TypeScript, Declaration.\nFound 'package.json' at '/[redacted path]on'.\nEntering conditional exports.\nMatched 'exports' condition 'my-condition'.\npackage.json scope '/redacted/typescript-issue-62438/node_modules/foo' explicitly maps specifier '.' to null.\nFailed to resolve under condition 'my-condition'.\nMatched 'exports' condition 'default'.\nUsing 'exports' subpath '.' with target '[redacted path]'.\nFile name '/[redacted path]' has a '.js' extension - stripping it.\nFile '/[redacted path]' does not exist.\nFile '/[redacted path]x' does not exist.\nFile '/[redacted path]' exists - use it as a name resolution result.\n'package.json' does not have a 'peerDependencies' field.\nResolved under condition 'default'.\nExiting conditional exports.\nResolving real path for '/[redacted path]', result '/[redacted path]'.\n======== Module name 'foo' was successfully resolved to '/[redacted path]' with Package ID '[redacted path]@0.1.0'. ========\n```\n\nNotice how this behavior is different from Node.js, when passing the condition (`--conditions my-condition`):\n\n```\n> node --conditions my-condition consumer.ts\n\nnode:internal/modules/esm/resolve:313\n  return new ERR_PACKAGE_PATH_NOT_EXPORTED(\n         ^\n\nError [ERR_PACKAGE_PATH_NOT_EXPORTED]: No \"exports\" main defined in /[redacted path]on imported from /[redacted path]\n    at exportsNotFound (node:internal/modules/esm/resolve:313:10)\n    at packageExportsResolve (node:internal/modules/esm/resolve:603:13)\n    at packageResolve (node:internal/modules/esm/resolve:773:12)\n    at moduleResolve (node:internal/modules/esm/resolve:853:18)\n    at defaultResolve (node:internal/modules/esm/resolve:983:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:717:20)\n    at ModuleLoader.resolve (node:internal/modules/esm/loader:694:38)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:308:38)\n    at ModuleJob._link (node:internal/modules/esm/module_job:183:49) {\n  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'\n}\n\nNode.js v22.19.0\n```",
+    "groundTruthFiles": [
+      "src/compiler/moduleNameResolver.ts",
+      "tests/baselines/reference/conditionalExportsResolutionFallbackNull(moduleresolution=bundler).errors.txt",
+      "tests/baselines/reference/conditionalExportsResolutionFallbackNull(moduleresolution=bundler).trace.json",
+      "tests/baselines/reference/conditionalExportsResolutionFallbackNull(moduleresolution=node16).errors.txt",
+      "tests/baselines/reference/conditionalExportsResolutionFallbackNull(moduleresolution=node16).trace.json",
+      "tests/baselines/reference/conditionalExportsResolutionFallbackNull(moduleresolution=nodenext).errors.txt",
+      "tests/baselines/reference/conditionalExportsResolutionFallbackNull(moduleresolution=nodenext).trace.json",
+      "tests/cases/conformance/moduleResolution/conditionalExportsResolutionFallbackNull.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/moduleNameResolver.ts"
+    ],
+    "diffStat": {
+      "files": 8,
+      "additions": 197,
+      "deletions": 2
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-06",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 61683,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/61683",
+    "issueNumber": 61547,
+    "mergedAt": "2025-09-30T20:15:38Z",
+    "baseCommit": "233f392d675ccf7da3cf27d628b503d0a9302332",
+    "promptSource": "issue",
+    "promptText": "Don't compare \"missing\" to `undefined` in `compareProperties` under `exactOptionalPropertyTypes`\n\n### \ud83d\udd0e Search Terms\n\n\"exactOptionalPropertyTypes\", \"strict type equality\"\n\n### \ud83d\udd57 Version & Regression Information\n\n* Tested in TypeScript 5.8.2\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?exactOptionalPropertyTypes=true#code/PTAEFMA8EMGMBcDyAHeBLA9gO2gGwAoBOGy4h8AngCoWkDOAXAFBOWmhUCMoAvKAN5NQoZMWQB+BqDrxCaLAHMANEwC+rWuA4AmXgKEixk0AFcsAE3AAzeeHOgAPtNnzlajewD6egNoGQoIAy5Bzc0BY6oNCEWrDYdGiW0fYycgi4FBAAjiZ4BgCCdHRk8AA8AKLZeCUGwlxKOgYAfI0qwgFckeFUulFaWBjwoLFY8Yl2oLgYGEXpWTm4+YXFJQByAyUAMlNFFfPVwrWc9d1Nza2g7bpodKD9g9CFaAo4AEa4WvAYIYtF5KvrBXiz2gb3A+wOdQawmaLX8YA610ij2BoNAnyhoEBy0BT1e73BtW0x04pxUAF0ANwsNhaLF-TxUCCQeDgCw3WQmcCNPQANwwCSpAUAvBuAI-2OKkANZor4uBQKMjOVKDGlzPBoSgAOlAAGUMCZCLBwFIABbweDIRggBTq40mF4a2IAW2AAFk0LBiHQMFZ4MAaKRtR60KhgNc6Jy6MBtAB2AAM2gALABiMOcp2O1nwAC0Ce0nAArNoAJwANnzsY8Wl2VQAGvUAJrcngGAAUJSojRbAEpeNzGVAWWzQDXQOJQNwpNoewPWeY6K3252ezw+0zB3PQPXR+PQJOe2OOVopFY8EUDFSVVtpuBq7gSnXN02DD4a2S17Obj562SDGOW1+3xnIcXzfA9CE5XdQBPXAii7Axj1PcBz0rUA1lKAAhd8hxeKZ3jCJ82jAAADW8iNAF5wFgaATCKUAAHcwmVL5oD5BJUPWMIKG5CjXFAIjoKKMiMEIPjDyIgxbxKdD6kPbkgI3Q8am3ASkIOSCW0k6SoMQuTmQ-NFwK0MCIKkLBwB5Mg4OEC9NExZE8TBKgonleB6l1fVDSbUAfHcg1wEAvTgKcwgXNAgyTO0mDwCpIA\n\n### \ud83d\udcbb Code\n\n```ts\n// exactOptionalPropertyTypes:\n\ntype T1 = {\n  prop?: string,\n}\ntype T2 = {\n  prop?: undefined | string,\n}\ntype _ = [\n  // \u274c T1 and T2 are considered strictly equal\n  Assert<Equal<\n    T1, T2\n  >>,\n  // T2 is not assignable to T1\n  Assert<Not<Assignable<\n    T1, T2\n  >>>,\n  // T1 is assignable to T2\n  Assert<Assignable<\n    T2, T1\n  >>,\n  // T1 and T2 are not considered loosely equal\n  Assert<Not<LooseEqual<\n    T1, T2\n  >>>,\n];\n\ntype Assert<_T extends true> = void;\n// \ud83d\udfe2 Trick to trigger strict type equality. Source: https://github.com/Microsoft/TypeScript/issues/27024#issuecomment-421529650\ntype Equal<X, Y> =\n  (<T>() => T extends X ? 1 : 2) extends\n  (<T>() => T extends Y ? 1 : 2) ? true : false\n  ;\ntype LooseEqual<X, Y> =\n  [X] extends [Y]\n  ? ([Y] extends [X] ? true : false)\n  : false\n  ;\ntype Not<B extends boolean> =\n  // `Equal` because want to avoid Not<any> being `false` or `true`\n  Equal<B, true> extends true\n    ? false\n    : (Equal<B, false> extends true ? true : never)\n  ;\ntype Assignable<Target, Source> = [Source] extends [Target] ? true : false;\n```\n\n### \ud83d\ude41 Actual behavior\n\n`T1` and `T2` are considered to be strictly equal \u2013 even though `T2` is not assignable to `T1`.\n\n### \ud83d\ude42 Expected behavior\n\n`T1` and `T2` should not be considered strictly equal.\n\n### Additional information about the issue\n\n* Small repository that demonstrates the bug: https://github.com/rauschma/exactOptionalPropertyTypes\n* Related issue elsewhere: https://github.com/mmkal/expect-type/issues/128\n* Related Zod bug: https://github.com/colinhacks/zod/issues/635",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/exactOptionalPropertyTypesIdentical.errors.txt",
+      "tests/baselines/reference/exactOptionalPropertyTypesIdentical.js",
+      "tests/baselines/reference/exactOptionalPropertyTypesIdentical.symbols",
+      "tests/baselines/reference/exactOptionalPropertyTypesIdentical.types",
+      "tests/cases/compiler/exactOptionalPropertyTypesIdentical.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 6,
+      "additions": 69,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-07",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62620,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62620",
+    "issueNumber": 62609,
+    "mergedAt": "2025-10-17T16:44:34Z",
+    "baseCommit": "d3be7e171bf3149fe93c3ce5a85280f1eba3ef8d",
+    "promptSource": "issue",
+    "promptText": "Handle more child types when generating navigation tree items for `export default`\n\n### \ud83d\udd0e Search Terms\n\nI am part of the VS Code team. Recently we received the following issue in VS Code https://github.com/microsoft/vscode/issues/268627 which asked why the editor sticky scroll in VS Code shows unexpected lines depending on the form of the exported variable. In TS files, the editor sticky scroll is normally based on the outline model from TypeScript. The user has given examples of code that produce different outline models. Consider the file below:\n\n```\nexport const foo = {\n    foo: {\n        bar: {\n            baz: {\n                qux: {\n                    quux: {\n                    }\n                }\n            }\n        }\n    }\n}\n\nexport default {\n    foo: {\n        bar: {\n            baz: {\n                qux: {\n                    quux: {\n                    }\n                }\n            }\n        }\n    }\n}\n\nexport default ({\n    foo: {\n        bar: {\n            baz: {\n                qux: {\n                    quux: {\n                    }\n                }\n            }\n        }\n    }\n})\n\ntype Type = typeof foo;\n\nexport default {\n    foo: {\n        bar: {\n            baz: {\n                qux: {\n                    quux: {\n                    }\n                }\n            }\n        }\n    }\n} as Type;\n\nexport default {\n    foo: {\n        bar: {\n            baz: {\n                qux: {\n                    quux: {\n                    }\n                }\n            }\n        }\n    }\n} satisfies Type;\n```\n\nYou can see the outline models as shown in the outline view in VS Code. I was wondering why the last 4 cases don't produce the same outline model as the first two cases ? \n\n<img width=\"793\" height=\"839\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/a3aa7682-b343-4408-b00d-484223d9974e\" />\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions ______ and _______\n- This changed in commit or PR _______\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about _________\n- I was unable to test this on prior versions because _______\n\n\n### \u23ef Playground Link\n\n_No response_\n\n### \ud83d\udcbb Code\n\n```ts\n// Your code here\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nThis is more a discussion issue than an actual issue\n\n### \ud83d\ude42 Expected behavior\n\nThis is more a discussion issue than an actual issue\n\n### Additional information about the issue\n\n_No response_",
+    "groundTruthFiles": [
+      "src/services/navigationBar.ts",
+      "tests/cases/fourslash/navigationItemsExportDefaultExpression2.ts",
+      "tests/cases/fourslash/navigationItemsExportEqualsExpression.ts",
+      "tests/cases/fourslash/navigationItemsExportEqualsExpression2.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/services/navigationBar.ts"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 295,
+      "deletions": 4
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-08",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62659,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62659",
+    "issueNumber": 62657,
+    "mergedAt": "2025-10-22T19:03:10Z",
+    "baseCommit": "af3a3779de6bc27619c85077e1b4d1de8feddd35",
+    "promptSource": "issue",
+    "promptText": "Fixed a crash when parsing invalid decorator on await expression\n\n### \ud83d\udd0e Search Terms\n\ndecorator language server crash\n\n### \ud83d\udd57 Version & Regression Information\n\n- This is the behavior in every version I tried (5.9.3 and 5.4.5), and I reviewed the FAQ for entries about \"decorator\"\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?#code/KYDwDg9gTgLgBAMwK4DsDGMCWEVwM4zBgAUMAhlAObAwBccxAdMxZXvWSgJ4DaAugEo4AXgB8cTlwA0cNDkIg6cAMIAbMnjwBZGgAsIAEwAiwOVDIxoy+aBhCA3gCg4LuFBpIouZOiw43ROpowAC2wCgwOjD6BkwsVOwS3A7OrmlyKARwKGRhInDRmHiMGQRQSBjQjDl5ANRwAESMDXD1xBkKMNW5wBJ4+DBQmCiUQvUNxC1trP0aA0MjY40CDQDcqWku7jCeuIQEjARExDXAMhpc6AxCYnBOmw8BO14SAO5kmPDkVDQlZKqqUi6IoyZiMGYCdaPOAAX0hG1h6xhjkcaHUmjgAGUIGE1Bp+vdXKVBhVLFBiGAkAAjVSYNABMgGHCqLhwMD0AAKZGoDmRCIAAkcwAiLldKBBLNiwlzqMRPKp6GVhqM7gi0oLCMLoWR3p8CsDimBGOLLHKoKp4WlkciXEA\n\n### \ud83d\udcbb Code\n\n```ts\nimport { Page, test } from \"@playwright/test\";\n\nexport function step(target: (...args: any[]) => any, context: ClassMethodDecoratorContext) {\n    return function replacementMethod(...args: any) {\n        const name = this.constructor.name + \".\" + (context.name as string) + \"(\" + (args as string) + \")\";\n        return test.step(name, async () => {\n            return await target.call(this, ...args);\n        });\n    };\n}\n\nclass SomeClass {\n    constructor(public readonly p: Page) {}\n\n    @step\n    async gotoSomePage(url: string) {\n        @step\n        await this.p.goto(url);\n    }\n}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nwhen (by accident) a decorator method was added into a function (line 17 / line 15 in the TS Playground), the typescript language server just gives up and exits with SIGTERM.\n\n\n### \ud83d\ude42 Expected behavior\n\nmark the second decorator as wrong, or at least have the language-server exit SIGTERM with a more meaningful explanation into the Logfiles. Have it print out, in which location the language server failed. tsc just print \"Error: Debug Failure. False expression.\" \n\nIn my Repo, I had 10 files changed and I was looking for 4 hours to find the issue. \n\n### Additional information about the issue\n\nI uploaded this to a repository here: https://[redacted path]\n\n---\n\nHere is a picture of the VS Code log:\n<img width=\"1808\" height=\"318\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/1a190eae-30b6-493e-9ecd-01643f333444\" />\n\nNote: this only happens after you start VS Code, or open a new file, since only that triggers the language server to build up its content. VS Code just gives up after 5 retries.\n\n---\n\nhere is the log file from /home/r975115/.vscode-server/data/logs/20251022T110530/exthost7/vscode.typescript-language-features/tsserver-log-cYXMY8/tsserver.log\n\n[tsserver.log](https://github.com/user-attachments/files/23051094/tsserver.log)\n\n---\n\nif executing tsc, it says nothing meaningful. no information why or where it crashed.\n```ts\n/[redacted path]:1284\n    throw e;\n    ^\n\nError: Debug Failure. False expression.\n    at parseVariableDeclarationList (/[redacted path]:33762:15)\n    at parseVariableStatement (/[redacted path]:33788:29)\n    at parseDeclarationWorker (/[redacted path]:33602:16)\n    at parseDeclaration (/[redacted path]:33584:14)\n    at parseStatement (/[redacted path]:33537:16)\n    at parseListElement (/[redacted path]:30115:12)\n    at parseList (/[redacted path]:30100:19)\n    at parseBlock (/[redacted path]:32993:26)\n    at parseFunctionBlock (/[redacted path]:33024:19)\n    at parseFunctionBlockOrSemicolon (/[redacted path]:33667:12)\n```",
+    "groundTruthFiles": [
+      "src/compiler/parser.ts",
+      "tests/baselines/reference/decoratorOnAwait.errors.txt",
+      "tests/baselines/reference/decoratorOnAwait.js",
+      "tests/baselines/reference/decoratorOnAwait.symbols",
+      "tests/baselines/reference/decoratorOnAwait.types",
+      "tests/baselines/reference/decoratorOnUsing.errors.txt",
+      "tests/baselines/reference/decoratorOnUsing.js",
+      "tests/baselines/reference/decoratorOnUsing.symbols",
+      "tests/baselines/reference/decoratorOnUsing.types",
+      "tests/cases/conformance/decorators/invalid/decoratorOnAwait.ts",
+      "tests/cases/conformance/decorators/invalid/decoratorOnUsing.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/parser.ts"
+    ],
+    "diffStat": {
+      "files": 11,
+      "additions": 160,
+      "deletions": 11
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-09",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62676,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62676",
+    "issueNumber": 62675,
+    "mergedAt": "2025-10-29T22:56:21Z",
+    "baseCommit": "42f6576e83a739d3a5e20e03712252abb6f448dc",
+    "promptSource": "issue",
+    "promptText": "Fixed an issue with \"slow\" sync iteration types spoiling cached value for async ones\n\n### \ud83d\udd0e Search Terms\n\n+ `AsyncIterable`\n+ `for await`\n\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions N/A and N/A\n- This changed in commit or PR N/A\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about _________\n- I was unable to test this on prior versions because _______\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?target=99#code/PTAEBcE8AcFNQMrgE6wIYFsA8AVAggDSg4BCAfKALygDeAUCKE0wNoKQYBGA9gDYB0AS3CxkacN2QBdABQBKAFygAkiLGdesVaPGTceMgG4GYZqDYceAtAGdIAOwDG2sROnyleO05doNWtV1kXHJjRgBfOjooOEQUdGwcAH12JyJkrwdHCmpff1wUrIoAMlBMn0D8jO9sqMdeWxsy2nDjesbQEhbjOlss0AAzAFcncEFue1Bebm5oGRt4zCUkVEwsQk6yOVo6M0ZuAGslADc0ZEE-TVAAAzRr0EEm7gGIGHhrvGvd5gHJUBlHBMFqA0KBnqAFqsMNsaJFvkxGCQ0AATE5nC7+G6ce42AAW3CGvGRoE48HBMXeJGu6QQIJsNlEImJHy+Zl+yBBAHc0MJ-oD7MDOGCXpCEjDIpEgA\n\n### \ud83d\udcbb Code\n\n```ts\ntype Stream<T_Sync, T_Async> = Iterable<T_Sync> & AsyncIterable<T_Async>\n\nclass A {};\nclass B {};\n\nasync function loop(stream: Stream<A, B>) {\n    // ok: variable `a` is of type `A`\n    for (const a of stream) {}\n\n    // Bad: variable `b` should be of type `B`, TS asserted `A`\n    for await (const b of stream) {}\n}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nTS asserts `b` of type `A` even if `stream` implements `AsyncIterable<B>`.\n\n### \ud83d\ude42 Expected behavior\n\n`b` should be asserted to type `B`.\n\n### Additional information about the issue\n\nRelated issue [#36153](https://github.com/microsoft/TypeScript/issues/36153) discussed adding a type helper `ForAwaitable` for types support **either** sync or async iteration. However, the OP does not cover the issue that TS should prefer `AsyncIterable<T>` in _async for loop_ when possible.",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/forAwaitForIntersection1.symbols",
+      "tests/baselines/reference/forAwaitForIntersection1.types",
+      "tests/cases/compiler/forAwaitForIntersection1.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 285,
+      "deletions": 11
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-10",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 61211,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/61211",
+    "issueNumber": 61207,
+    "mergedAt": "2025-10-30T14:20:14Z",
+    "baseCommit": "2a90a739c1c1e87e3c3d0c93e16f7e5baadf8035",
+    "promptSource": "issue",
+    "promptText": "Use comparability for discriminant properties when narrowing types for a default switch clause\n\n### \ud83d\udd0e Search Terms\n\nswitch default discriminated Unions \n\n### \ud83d\udd57 Version & Regression Information\n\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about discriminated unions\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?ts=5.7.3#code/KYOwrgtgBAgiCWECGAbAKgTwA7CgbwCgooBjJAFygF4oByM82gGiKgBMB7Ac2rs69oEAvgQLlsuOIlS9CxcTgBcUAAYASPFOToJAOgZCVAblYRgHAO7KAzuQBO8EFxNCoAH3ysFwZes0JtTBxdfkMTYgAjJDsAaxt7R2dhUQAzMBAScngOEFIAC2ASGIAKLGUQYAA3YDsASk95PLtLKAqLKABRO2a7YtounoBCWlrkgjSMrJyoJEzskGKkANRlLVR6uSgAei2oAGEOCCx4FGBrVngUqEXllF1vaioaNZ1ghg3WYhIc6w5T3RQ3Bu0juZkstXCUFcwBQ1lwl2uSxB9wkj2etyCwBC3A+xC+Pz+WMBXGB2l0UViENY0NhuE2XwKRVJ62pomIO32h2Op3OxGsFng5BIeURtxROFxeLIcNUGhemP0FEMik+UoJ-2JzNB5gsVLxeIidmASBikK+SBlfnlelCKhV+vxIF+GqBSLJFJieodhuNptVbGAKSQYBQ5HtDuFhRKbvWkJErA5ABEOGdWhxKN8jidgKx+YLhaLkd5JeaZda3hRw-rvk7CQDXWKwbqzQajSaW9LJBibdwq2ray6STG7h6vfqfe3-YHg6G+wyo1qIdtdgAeAC0a9gdi4kFAlA4VwetBetCg8GsacoFus8C4ICQEVOUHIHCgWGiSDM5BqUAPz9RtAVNUdiCMQIhCEAA\n\n### \ud83d\udcbb Code\n\n```ts\nenum AnimalType {\n  cat = 'cat',\n  dog = 'dog'\n}\n\ntype Animal = {\n  type: `${AnimalType.cat}`;\n  meow: string;\n} | {\n  type: `${AnimalType.dog}`;\n  bark: string;\n}\n\nfunction check(p: never) {\n  throw new Error('Error!')\n}\n\nfunction action(animal: Animal) {\n  // Compiles\n  if (animal.type === AnimalType.cat) {\n    console.log(animal.meow);\n  } else if (animal.type === AnimalType.dog) {\n    console.log(animal.bark);\n  } else {\n    check(animal)\n  }\n\n  // Compiles\n  switch (animal.type) {\n    case `${AnimalType.cat}`:\n      console.log(animal.meow);\n      break;\n    case `${AnimalType.dog}`:\n      console.log(animal.bark);\n      break;\n    default:\n      check(animal);\n  }\n\n  // Does not compile\n  switch (animal.type) {\n    case AnimalType.cat:\n      console.log(animal.meow);\n      break;\n    case AnimalType.dog:\n      console.log(animal.bark);\n      break;\n    default:\n      check(animal); // <-- Argument of type 'Animal' is not assignable to parameter of type 'never'\n  }\n}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nThe last example does not compile\n\n### \ud83d\ude42 Expected behavior\n\nTo my understanding all three examples do exactly the same and all should compile.\n\n### Additional information about the issue\n\n_No response_",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/discriminatedUnionTypes4.symbols",
+      "tests/baselines/reference/discriminatedUnionTypes4.types",
+      "tests/cases/conformance/types/union/discriminatedUnionTypes4.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 540,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-11",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 61383,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/61383",
+    "issueNumber": 61382,
+    "mergedAt": "2025-10-30T18:54:29Z",
+    "baseCommit": "6fd2874d0dc24aeca92887bdadf6a63429ce1f1b",
+    "promptSource": "issue",
+    "promptText": "Improve references search and quick info on properties with type errors within nullable contextual types\n\n### \ud83d\udd0e Search Terms\n\noptional properties, self types\n\n### \ud83d\udd57 Version & Regression Information\n\nThis changed between versions 5.3.3 and 5.4.5\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?ts=5.8.2#code/CYUwxgNghgTiAEYD2A7AzgF3gMyUgjAFwBQ88APACLwgAeGIKwa8AYnvlQHxcAUo2AJYpBGQakLxKASngBeLlOLEMATwAOCdgSoAaeACFY8+AAUYSdXvgAiAEawbPeaXgBveA5gkyv9-ABtAGl4YXgAaxBVJGxDWABdHz9koxhg+Jp6RmZPPAgQKBR4AH44tKCMyRsAURgLb09jNAALJABXCGBPBDs8gpQbeFc-AF9XMeJQSFgEZHQsXCQAJiSqTIYmFm0l7j4BYVFxFEkZeUVKZTVNNjwdyn1Uk3NLa3tHZzlXDy9ipL8PYKhIqRaKxVKJYbJMipdLrbIsXpIfKFEplWFVWr1SReeAtdqdbq5JH9QaQshjcmXDQIZ5WAAq+iCik+ZBCdA2ORBMXgdNRdPR8BQIAAbiAYMpFvheN9YJIPAANKoMTCDEbwEbSYgAei1UKhAD1ihLbtLGg0FUqQCr1erNTq9clDcogA\n\n### \ud83d\udcbb Code\n\n```ts\ndeclare const foo1:\n  <D extends Foo1<D>>(definition: D) => D\n\ntype Foo1<D, Bar = Prop<D, \"bar\">> =\n  { bar:\n      { [K in keyof Bar]:\n          Bar[K] extends boolean ? Bar[K] : \"Error: bar should be boolean\" \n      }\n  }\n\ndeclare const foo2:\n  <D extends Foo2<D>>(definition: D) => D\n\ntype Foo2<D, Bar = Prop<D, \"bar\">> =\n  { bar?:\n      { [K in keyof Bar]:\n          Bar[K] extends boolean ? Bar[K] : \"Error: bar should be boolean\" \n      }\n  }\n\ntype Prop<T, K> =\n  K extends keyof T ? T[K] : never\n\nfoo1({ bar: { X: \"test\" } })\n//            ^? \"Error: bar should be boolean\"\n\nfoo2({ bar: { X: \"test\" } })\n//            ^? \"test\"\n```\n\n\n### \ud83d\ude41 Actual behavior\n\n`x` in `foo2` has type `\"test\"`\n\n### \ud83d\ude42 Expected behavior\n\n`x` in `foo2` should have type `\"Error: bar should be boolean\"` (ie it should behave same as `foo1`)\n\n### Additional information about the issue\n\nI have a project that uses twoslash to test \"custom errors\" like above (see [here](https://[redacted path]#L143) for an example) and in the later TypeScript version those tests are failing even though the types are correct and have no change in them. The type error in the quickinfo is same but the inferred type changes across versions. And twoslash returns the inferred type not the type error message. It would be really nice if we can revert back to the previous behavior.",
+    "groundTruthFiles": [
+      "src/services/services.ts",
+      "tests/baselines/reference/findAllRefsFromContextualUnionType1.baseline.jsonc",
+      "tests/cases/fourslash/findAllRefsFromContextualUnionType1.ts",
+      "tests/cases/fourslash/quickInfoFromContextualUnionType2.ts",
+      "tests/cases/fourslash/quickInfoFromContextualUnionType3.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/services/services.ts"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 176,
+      "deletions": 0
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-12",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 57912,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/57912",
+    "issueNumber": 57840,
+    "mergedAt": "2025-10-30T18:56:22Z",
+    "baseCommit": "2a90a739c1c1e87e3c3d0c93e16f7e5baadf8035",
+    "promptSource": "issue",
+    "promptText": "Allow implicit `undefined` returns when the contextual union type contains it\n\n### \ud83d\udd0e Search Terms\n\n- return type, void, infer, undefined\n\n### \ud83d\udd57 Version & Regression Information\n\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play?ts=5.5.0-dev.20240318#code/FAFwngDgpgBAYgORgXhgCgJQoHwwAoBOA9gLYCWAzlADwCuAdgCZQBmZ9UjuAPjA82w6MA3MGABjIvQogYLegEYAXPCSpMOGAG9gMPTAJQQtAvVEBfURKky59AEwrEKdFmS4d+g0ZP0+TVnZOC1EgA\n\n### \ud83d\udcbb Code\n\n```ts\ntype FN = () => Promise<undefined> | undefined;\n\nconst fn1: FN = () => {\n    return;\n};\n\nconst fn2: FN = () => {\n    return undefined;\n};\n```\n\n### \ud83d\ude41 Actual behavior\n\n`fn1` is detected as returning `void`, while `fn2` is detected as returning `undefined`.\n\n### \ud83d\ude42 Expected behavior\n\nI'm not sure it makes sense to me that the inferred type for these kinds of function is `void` rather than `undefined`, I would expect the more precise type to be inferred in this case.\n\nMainly there's no difference in JS between doing a `return;` and a `return undefined;`, unless `.toString()` is called on the function containing that, so TS differentiating between `return;` and `return undefined;` seems a bit weird to me.\n\nPresumably this is something that has been considered and returning `void` is done on purpose and it's actually better on average, and requiring an explicit `return undefined;` makes sense, but I'd like to point out that there are some detectable cases where one is not `return`-ing to skip the following code, but one is explicitly returning `undefined` for no other reason than to be explicit about it, for example in this case, where the return statement is the last statement of the function, and it's not even inside an `else` branch. Like there is no other purpose to that `return` than to mean, in every way, what the longer `return undefined;` expresses, so perhaps the logic that decides whether `void` or `undefined` should be the returned type could be refined to account for this specific scenario.\n\nAlso if I'm passing a function like that as an argument that accepts `() => undefined` I feel like that should be taken into consideration, and the function in that case should \"obviously\" be considered as returning `undefined` rather than `void`.\n\n### Additional information about the issue\n\nI stumbled on this issue because at one point I'm accepting a function that has the following interface: `() => (Promise<undefined> | undefined)`, the idea is that if the function returns a promise I'll call its `then` function, and if it doesn't I'll call the `then` function on a fallback value, so I'll just end up calling something called `then` either way. Example code:\n\n```ts\nconst FAKE_PROMISE = {\n  then: fn => fn ()\n};\n\nconst return = myFn() || FAKE_PROMISE;\n \nreturn.then( () => {/* ... */} );\n```",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/functionsMissingReturnStatementsAndExpressionsStrictNullChecks.errors.txt",
+      "tests/baselines/reference/functionsMissingReturnStatementsAndExpressionsStrictNullChecks.js",
+      "tests/baselines/reference/functionsMissingReturnStatementsAndExpressionsStrictNullChecks.symbols",
+      "tests/baselines/reference/functionsMissingReturnStatementsAndExpressionsStrictNullChecks.types",
+      "tests/baselines/reference/inferenceDoesNotAddUndefinedOrNull.types",
+      "tests/cases/compiler/functionsMissingReturnStatementsAndExpressionsStrictNullChecks.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 7,
+      "additions": 138,
+      "deletions": 23
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-13",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 58910,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/58910",
+    "issueNumber": 50719,
+    "mergedAt": "2025-12-03T17:47:00Z",
+    "baseCommit": "5026c6675cbbfd493011616639595084f899d513",
+    "promptSource": "issue",
+    "promptText": "Filter return type inferences by constraint applicability\n\n# Bug Report\n\n<!--\n  Please fill in each section completely. Thank you!\n-->\n\n### \ud83d\udd0e Search Terms\n\n- optional function parameter inference \n- optional method parameter type inference\n- optional method inference indirection \n- nullable method inference\n- target type method union inference \n- target type generic function argument \n\n### \ud83d\udd57 Version & Regression Information\n\n<!-- When did you start seeing this bug occur?\n\n\"Bugs\" that have existed in TS for a long time are very likely to be FAQs; refer to\n  https://github.com/Microsoft/TypeScript/wiki/FAQ#common-bugs-that-arent-bugs\n\nIf possible, please try testing the nightly version of TS to see if it's already been fixed.\nFor npm: `typescript@next`\nThis is also the 'Nightly' version in the playground: http://www.typescriptlang.org/play/?ts=Nightly\n\nNote: The TypeScript Playground can be used to try older versions of TypeScript.\n\nPlease keep and fill in the line that best applies:\n-->\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about type inference\n\n### \u23ef Playground Link\n\n[Playground link with relevant code](https://www.typescriptlang.org/play?ts=4.9.0-dev.20220911#code/PTAEBkEsGsFNUgO1AJVgQwMYBcB0BXAZ1gGF0AbcgIy2gCgATWTc9AJ3gDN9EdIB7ZEVIVqtADwAVULAAe2WIgaFQAMR59BAPgAUnRAC5QkgJRHJAbjqNmrDqG69sA5HICMOzKJqZoRnbJGiPgAtlSwbCagALxaoABu-JAMZglJDFY2LOxcGs6CMrIATJ7etAD8-oGgwWERUbFpyamJyZlM2faOmq6yAMyllD5+oDoBQaHhkTFxrSmgAD6gAKwt6ZnuATOgAN4AvlEgoADyANK4oNW1U3SbwmRDtFuN+yYmFqBHZxdXkxHWchKsm2r0+YG+lwmdTYt2KOnuZV8zzir3eYNAAHYAAxYgBso0Q-AQIQADuRIJhINhQOhEABPEwA-rI3YHdEQ37Q2EDBGPJHAl4HNFHbF4glEyCk8mU6m0hl0IA)\n\n### \ud83d\udcbb Code\n\n<!-- Please post the relevant code sample here as well-->\n```ts\n// Like in React.useCallback\ndeclare function useCallback<T extends Function>(fn: T): T;\n\ndeclare function ex1(callback: (x: number) => void): void;\n\ndeclare function ex2(callback?: (x: number) => void): void;\n\ndeclare function ex3(callback: ((x: number) => void) | 5): void;\n\nex1(x => {}) // OK. x: number\nex1(useCallback(x => {})); // OK. x: number\n\nex2(x => {}) // OK. x: number\nex2(useCallback(x => {})); // 7006 (no implicit any)\n\nex3(x => {}) // OK. x: number\nex3(useCallback(x => {})); // 7006 (no implicit any)\n```\n\n### \ud83d\ude41 Actual behavior\n\nThe type of `x` in the code example above is not inferred when `callback` is a union or optional.\n\n### \ud83d\ude42 Expected behavior\n\n`x` should be inferred as `number`.\n\n---\nEdit: simplified example",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion1.symbols",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion1.types",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion2.symbols",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion2.types",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion3.symbols",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion3.types",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion4.symbols",
+      "tests/baselines/reference/inferenceContextualReturnTypeUnion4.types",
+      "tests/cases/compiler/inferenceContextualReturnTypeUnion1.ts",
+      "tests/cases/compiler/inferenceContextualReturnTypeUnion2.ts",
+      "tests/cases/compiler/inferenceContextualReturnTypeUnion3.ts",
+      "tests/cases/compiler/inferenceContextualReturnTypeUnion4.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 13,
+      "additions": 889,
+      "deletions": 2
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-14",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62722,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62722",
+    "issueNumber": 62720,
+    "mergedAt": "2025-12-05T18:45:33Z",
+    "baseCommit": "5026c6675cbbfd493011616639595084f899d513",
+    "promptSource": "issue",
+    "promptText": "Widen reverse mapped type properties to fix them being treated as EPC-valid sources\n\n### \ud83d\udd0e Search Terms\n\nReadonly generic parameter conditional type inference conditional type matching with Readonly parameter generic constraint Readonly intersection type mapped type readonly conditional inference failure Readonly parameter affects return type inference\n\n### \ud83d\udd57 Version & Regression Information\n\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about conditional types,\n  generic inference, mapped types, and readonly\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?#code/PTAEF5K7NBlApgFwK4AdQGMD2ATBEMRRAUEgJ5oEAqlCAYigHaZICW2TAPAErIoAnJrSoRQzANZNsAdyYA+MQAoAdGoCGAgOYBnAFyh1TcgG0AugEoIivqiEiEAbjJ1Q9ADbrdYgN4lQAaAmAGaeWgBy6gC2CAY6SAJsTFpmBn6BGaAUVAYOjCzsnM6ZgfjB6ijuSAD8BpLScsWBAL7OrS6ieWFccJgAFghR6jqgCAAeSAhMuCMeXjqK4KDpgSFhoEmgEgjk2MHw-YPDqQcDQzprXmajE1Mzy1l0uXT5rBzcScEIAqDU8o6gZr+Eqgaq-YElAxMBAAN2+JHaJBAhGIUFAAHVsAIJCMZGwkH1sCgkOIdEktKA+OpcJx3OQuItUUySCR8JhPAICMFmG9OKBgkxMdjyVwAPJoQpMEbjSbTWZhBZKCGgbAS976UDiyU6EgWZ5UOZaMVqzgLZw4KUkzk6SpIIUScliAX28lKFYBABG2Gw7gQRkNaUeOVAACFvb6jICADTKr0+v1MQ0AEQQ5VtaWVGWysVD4YTMZBoDKFSqBnK7h0CALLRjzQszmttpdyRUcYjibCSLAhcCAD1qiRG1Vm1pW3n-WEU2mql2e32ByzZ0y0SGUBSZAMmKTHVSaUw6QyUcuYCy2RyuTzJfymKujVr1TdZfdDYrlartQZd7T6ffTfJdfqDDdL+Ur-CQFrxKAQ5ILeTo3mubqxuOHZeIG2YGGG8aRs01aeshyapiWSAZoW6G5lhTC4Zkxbpvy6gVlWyo4Qi9aDggNpVLeY4UYas5zqA-ZsRxMFrtx7YEdOSB8XOglAA\n\n### \ud83d\udcbb Code\n\n```ts\n// ============ Setup code ==================\ntype TypeFunction<ReturnType = unknown> = (...args: any[]) => ReturnType;\ntype Flags = {\n    [flagName: string]: {\n        type: TypeFunction;\n        default?: unknown;\n    };\n};\ntype TypeFlag<Schemas extends Flags> = {\n    [flag in keyof Schemas]: Schemas[flag] extends { type: TypeFunction<infer T>; }\n        ? T\n        : never\n};\n\n// ============ Works without using Readonly<> ==================\n\ndeclare function fnWorking<Options extends Flags>(\n    options: Options\n): TypeFlag<Options>;\nconst resultWorking = fnWorking({\n    booleanFlag: { type: Boolean },\n    booleanFlagDefault: {\n        type: Boolean,\n        default: false,\n    },\n});\nresultWorking.booleanFlag\n//            ^? (property) booleanFlag: boolean\nresultWorking.booleanFlagDefault\n//            ^? (property) booleanFlagDefault: boolean\n\n\n\n// ============ Bug when using Readonly<> ==================\n\ndeclare function fnBug<Options extends Flags>(\n    options: Readonly<Options>\n): TypeFlag<Options>;\nconst resultBug = fnBug({\n    booleanFlag: { type: Boolean },\n    booleanFlagDefault: {\n        type: Boolean,\n        default: false,\n    },\n});\nresultBug.booleanFlag\n//            ^? (property) booleanFlag: boolean\nresultBug.booleanFlagDefault\n//            ^? (property) booleanFlagDefault: never\n\n```\n\n### \ud83d\ude41 Actual behavior\n\nWhen a generic function has `Readonly<T>` in the parameter position, conditional type matching in the return type fails even though `T` itself is not `readonly`:\n\n```ts\ndeclare function fnBug<Options extends Flags>(\n    options: Readonly<Options>\n): TypeFlag<Options>; // Options is NOT readonly here\n\ntype Test = typeof resultBug. booleanFlagDefault; // Returns `never` (incorrect)\n```\n\nThe conditional type `Schemas[flag] extends { type: TypeFunction<infer T> }` fails to match and falls through to the `never` branch.\n\nThis happens even though:\n1. `Options` itself is not `Readonly` in the return type `TypeFlag<Options>`\n2. The inferred type from the argument has the correct structure\n3. The same pattern works perfectly without `Readonly<Options>` in the parameter\n\n### \ud83d\ude42 Expected behavior\n\nThe conditional type should match successfully regardless of whether the parameter is `Readonly<Options>` or `Options`, since the return type `TypeFlag<Options>` uses `Options` directly (not `Readonly<Options>`).\n\nExpected result:\n```ts\ntype Test = typeof resultBug. booleanFlagDefault; // Should be `boolean`\n```\n\nThe `Readonly` modifier in the parameter position should not affect type inference in the return type when the generic parameter `Options` itself is not `readonly`.\n\n### Additional information about the issue\n\n#### Structural typing inconsistency\nThe types are structurally compatible:\n`{ type: BooleanConstructor; default: false }` should match `{ type: TypeFunction<infer T> }`\n\nbut TypeScript's conditional type matching fails when `Readonly<Options>` appears in the parameter.\n\n#### Workaround exists\nAdding an intersection to the conditional pattern fixes the issue, proving this is a pattern-matching bug rather than a semantic issue:\n```ts\nSchemas[flag] extends ({ type: TypeFunction<infer T> } & Record<PropertyKey, unknown>)\n```\n\nThis workaround doesn't change the logical meaning but helps TypeScript's matcher recognize the types as compatible.\n\n[TS Playground](https://www.typescriptlang.org/play/?#code/PTAEF5K7NBlApgFwK4AdQGMD2ATBEMRRAUEgJ5oEAqlCAYigHaZICW2TAPAErIoAnJrSoRQzANZNsAdyYA+MQAoAdGoCGAgOYBnAFyh1TcgG0AugEoIivqiEiEAbjJ1Q9ADbrdYgN4lQAaAmAGaeWgBy6gC2CAY6SAJsTFpmBn6BGaAUVAYOjCzsnM6ZgfjB6ijuSAD8BpLScsWBAL7OrS6ieWFccJgAFghR6jqgCAAeSAhMuCMeXjqK4KDpgSFhoEmgEgjk2MHw-YPDqQcDQzprXmajE1MzoEo+WXS5dPmsHNxJwQgCoNTyRygZqgABkoD4OAEuC4AAUBNgqAIKABpHYAGnETCksgUFn8JVA1X+BJKBiYCAAbr8SO0SCBCMQoKAAOrYAQSEYyNhIPrYFBIcQ6JJaCEIdS4TjuchcRZM+UkEj4TCeAQEYLMD6cUDBJhsjkirgAeTQhSYI3Gk2mszCCyUpNAiLN+lAJudJAsryocy0xtNnwWzhw5sFap0lSQ+okIrEuqjIseDoARthsO5xUwfWlnjlQAAhVPpozA9HJwsZn0AEQQ5QjaQdGWysXz5aMpcJoDKFSqBnK7h0CHbLVLzQszjDEfjyRUKbTFbC9LAHcCAD1qiQJ1Up1oZ63M2Fq7Wqovl6v14qT-LmXmUKKZAMmEKY3wJVKZXKr6QlQgVZp1ZqzR1Jgb19N0AxuK17h9O0HSdAMDBfSUmGlP1nXkD0vQYbowM4QMSGDeJQE3JAQNjYDb0TDJZyLfcvGzJsDALOdi2aIcAmo+cvEPbskHrDsGJbZimDYzIuzrHV1H7QcHVY2kxw3BBwyqEDdyEn0T1PUA1wUpSSNvVSaKrGseI009tKAA)\n\n#### Real world Impact\nThis bug affects any library that wants to accept readonly parameters while using conditional type inference, forcing authors to use syntactic workarounds that pollute the type definitions.",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/reverseMappedTypeInferenceWidening1.symbols",
+      "tests/baselines/reference/reverseMappedTypeInferenceWidening1.types",
+      "tests/baselines/reference/reverseMappedTypeInferenceWidening2.symbols",
+      "tests/baselines/reference/reverseMappedTypeInferenceWidening2.types",
+      "tests/cases/compiler/reverseMappedTypeInferenceWidening1.ts",
+      "tests/cases/compiler/reverseMappedTypeInferenceWidening2.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 7,
+      "additions": 610,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-15",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62928,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62928",
+    "issueNumber": 62921,
+    "mergedAt": "2025-12-26T23:25:58Z",
+    "baseCommit": "2dfdbbabae955186f821925c629a37d8df76bab2",
+    "promptSource": "issue",
+    "promptText": "Fix crash in mixin checking\n\n### \ud83d\udd0e Search Terms\n\n\"Debug Failure. type must be class or interface\"\n\n\"Rest parameter cannot be optional crash\"\n\n\"isConstructorAccessible crash strict mode\"\n\n\"Mixin protected constructor crash\"\n\n### \ud83d\udd57 Version & Regression Information\n\nVersions tested: 5.7.3, 5.8.3, 5.9.3, Nightly\n\nBehavior: All tested versions crash when --strict is enabled.\n\nCondition: The crash only occurs when --strict is used. Without --strict, the compiler correctly identifies the syntax error (TS1047) and the semantic error (TS2674).\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/zh/play/?target=7&ts=6.0.0-dev.20251222#code/MYGwhgzhAECCBGEAuAnMwnQN4FgBQ0h0ADigPZICmGlAJtMGQHbIoCuGZKAFAJTb4i0AL75ReUJBgBhZsBSUq0SgA8qTWjASt0mXHnFIAnsUrRZLVByRcAPABVoAXmzCAfM+hNKAd2jcAOiCwFABzCAB+AC5oMCYjAG0AXX4nD3sAbnwAMzYmDABLZmgAWQKVAqYHACFIM1V1TXNmVmsuN25aiEoY+y7Kfn0hBSQ2FCYGcChlNUoNGH6BAiJhLIN8SWmAUQBbYmMl8U2ZNAgAC3sUAtDQyhQZxpgyiqZuXf2jQcEiYjZ4EAKwGgqGutx4X2WQkI3j8FnkikofDWQnEwiAA\n\n### \ud83d\udcbb Code\n\n```ts\nclass Abstract {\n    protected constructor() {\n    }\n}\nclass Concrete extends Abstract {\n}\ntype Constructor<T = {}> = new (...args?: any[]) => T;\nfunction Mixin<TBase extends Constructor>(Base: TBase) {\n    return class extends Base {\n    };\n}\nclass Empty {\n}\nclass CrashTrigger extends Mixin(Empty) {\n    public trigger() {\n        new Concrete();\n    }\n}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\n ```\n.\\ts-versions\\nightly\\node_modules\\.bin\\tsc.cmd  --ignoreConfig --strict  .\\bugfind\\2\\noCrashOnMixin_m.ts\nD:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:123191\n      throw e;\n      ^\n\nError: Debug Failure. type must be class or interface\n    at getBaseTypes (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:57088:17)                                                                                                     \n    at typeHasProtectedAccessibleBase (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:76955:23)                                                                                   \n    at typeHasProtectedAccessibleBase (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:76982:12)                                                                                   \n    at typeHasProtectedAccessibleBase (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:76982:12)                                                                                   \n    at isConstructorAccessible (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:76999:13)                                                                                          \n    at resolveNewExpression (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:76918:12)                                                                                             \n    at resolveSignature (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:77323:16)                                                                                                 \n    at getResolvedSignature (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:77348:20)                                                                                             \n    at checkCallExpression (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:77456:23)                                                                                              \n    at checkExpressionWorker (D:\\do\\tscFuzz\\ts-versions\\nightly\\node_modules\\typescript\\lib\\_tsc.js:80921:16)   \n\n .\\ts-versions\\nightly\\node_modules\\.bin\\tsc.cmd  --ignoreConfig   .\\bugfind\\2\\noCrashOnMixin_m.ts        \n[redacted path]:7:40 - error TS1047: A rest parameter cannot be optional.\n\n7 type Constructor<T = {}> = new (...args?: any[]) => T;\n                                         ~                                                                                                                                                               \n\n[redacted path]:16:9 - error TS2674: Constructor of class 'Abstract' is protected and only accessible within the class declaration.\n\n16         new Concrete();\n           ~~~~~~~~~~~~~~                                                                                                                                                                                \nFound 2 errors in the same file, starting at: [redacted path]:7  \n```\n\n### \ud83d\ude42 Expected behavior\n\nThe compiler should not crash. It should report the existing errors normally:\n\nerror TS1047: A rest parameter cannot be optional.\n\nerror TS2674: Constructor of class 'Abstract' is protected and only accessible within the class declaration.\n\n### Additional information about the issue\n\n_No response_",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/checkInheritedProperty.errors.txt",
+      "tests/baselines/reference/checkInheritedProperty.symbols",
+      "tests/baselines/reference/checkInheritedProperty.types",
+      "tests/baselines/reference/noCrashOnMixin2.errors.txt",
+      "tests/baselines/reference/noCrashOnMixin2.symbols",
+      "tests/baselines/reference/noCrashOnMixin2.types",
+      "tests/cases/compiler/checkInheritedProperty.ts",
+      "tests/cases/compiler/noCrashOnMixin2.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 9,
+      "additions": 291,
+      "deletions": 20
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-16",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 61376,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/61376",
+    "issueNumber": 61375,
+    "mergedAt": "2026-01-09T00:38:14Z",
+    "baseCommit": "9d364978d3e8e4de01bb2bec8083b58c1f710232",
+    "promptSource": "issue",
+    "promptText": "Fixed an issue causing spurious \"used before being assigned\" errors in for of/in loops\n\n### \ud83d\udd0e Search Terms\n\nTS2454\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions 5.6.3 and 5.7.3\n- This changed in commit or PR 533ed3d665c4bb0ecb08dd2eae95fe0aa2e1c973\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?ts=5.8.2#code/PTAEFECdIe0goAZnUAKANgUwC6gB6gyKgDaAjADSgBMAugJSgDe8oboiArgHYDG2ASxjcOqRi3aT8AblbsAvvEXwQoAPIBpUAHcB2ABagAhtBjaOPfkO5IUGHPkLFyVOuLlssuYgF40jHwA+Zg8pPFlJRWVVTR09Q15hAGdsW0g0RO4UxyJSShoGEMkuPkFhUABzMSKpNnDQqKA\n\n### \ud83d\udcbb Code\n\n```ts\n// Error\nfor (let x of [1, 2]) {\n    function f() {\n        x;\n    }\n}\n\n// OK with arrow function\nfor (let x of [1, 2]) {\n    let f = () => {\n        x;\n    }\n}\n\n// OK with const\nfor (const x of [1, 2]) {\n    function g() {\n        x;\n    }\n}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\n```\ntest.ts:5:9 - error TS2454: Variable 'x' is used before being assigned.\n\n5         x;\n          ~\n```\n\n`let` variables bound in the head of `for` are always assigned in the body.\n\n### \ud83d\ude42 Expected behavior\n\nNo errors.\n\n### Additional information about the issue\n\nFirst noticed when upgrading from 5.6 to 5.7, was lazy and figured someone else would report it.\n\nI figured TS might be incorrectly thinking `f` could be hoisted out of the loop, but it accepts it with `const`, so I don't know.\n\nCommit found with \n\n```\nevery-ts bisect start\nevery-ts bisect good v5.6.3\nevery-ts bisect bad v5.7.3\nevery-ts bisect run tsc --strict -m preserve test.ts -t esnext\n```",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/unusedLocalsInForInOrOf1.errors.txt",
+      "tests/baselines/reference/unusedLocalsInForInOrOf1.symbols",
+      "tests/baselines/reference/unusedLocalsInForInOrOf1.types",
+      "tests/cases/compiler/unusedLocalsInForInOrOf1.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 489,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-17",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62275,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62275",
+    "issueNumber": 62256,
+    "mergedAt": "2026-01-13T17:24:05Z",
+    "baseCommit": "e39d5775b68800a3f8b57aab4734a770c4383a80",
+    "promptSource": "issue",
+    "promptText": "Discard types that reduce to `never` before discriminating by discriminable items\n\n### \ud83d\udd0e Search Terms\n\nI define a React component `MyComponent` with a fairly complex prop-type, then I use the component in `Example`.\n\nThe type issue occurs where the type of the parameter `item` of `setItem` can no longer be derived  as `{ id: string } | null`, instead it is now derived as `any` which breaks the `.id` access.\n\nIs this change expected in 5.9? I don't seen anything in the changelog that would cause me to expect this change.\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions 5.8.3 and 5.9.2\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?ts=5.9.2#code/JYWwDg9gTgLgBAbzgVwM4FMDKMCGN1wC+cAZlBCHAERTo4DGMVA3AFCswCeYBAkgCboAdjGAlgOAEYAbAgF5EcYPwBccVDCjAhAcyJtW2-FBIMCAUSFTZAQUSsAkLRz8IQ6ZzjDr6G2s3I6GxOdK7unt4y6ABC-lCBzHAA9ElwMAAWwKhw0toEGOgg2aCQsDgirITsRugmZnAAIlk+dgiOzmEeXlZRNgD8aqbSGGxVhiK1pvQWPbLR9iEubl2RcwNp8UGV1RN1043NUfNti50RszGDOMNbYzV7Mz4Awgsdy+fPcQnb48ZTBE1UM9XqF3t1nushiMfugAB6leD3f5wSw+BoAHl4Xlh+CE-GyAmEonEPgAfCCluFwVEGl8tqcwQA3a6BNS8ADaVGUVAAunAAD5wITIaTSYJvKkYGC8fAgNQACmAsrZAqFIukAEo4HJyYyIMpVQAFcggLLodF65Sk0bsOEIpS7ZGAtGY7G4-FwQkiMQSKLkk4SlYXWmka7QhlU5nSVmezncnni0GS9DS5VwRVp3hanVwS38I0ms0W-X8a0-Lg8OAAWU4TwokCERONEDAqFdcPdBME3pJfu16dRvVVzt6WoAZI55YO5sPDnNx5Pp+gXoKR7InguHPK1+gMbxyYKl3vSRqDPQ3Bpq7X624if32zjhB6vcTfbJSfKwORW2oa3XwLeIjNq2mIntq-rtCmyBQEIcDoqSCBfi2qAAHRRoEhDokkZaEGeF7wOYsI4OAsj9vK2YQQ455CJe7JKLKAA06gpjKhRwHyChoFguD4OiGhaLoqrCqKH7CZqBghDA0Gweif43o2FQOA46HoHICBKoUVRKVKrEgGpGaFBRCxKWI6YaSAWonEpDg6bKBkgChyino4SnEOgNzGdpLF2WJznWVpDiEAFqy7mpAToFp2GjGwQA\n\n### \ud83d\udcbb Code\n\n```ts\nimport { useState } from \"react\";\n\ntype Identifiable = { id: string };\n\ninterface EnableA {\n\treadonly enableA: true;\n\treadonly enableB: true; // this line seems important\n}\n\ninterface DisableA {\n\treadonly enableA?: false;\n}\n\ninterface EnableB {\n\treadonly enableB?: true;\n}\n\ninterface DisableB {\n\treadonly enableB: false;\n}\n\ninterface EnableC {\n\treadonly enableC: true;\n}\n\ninterface DisableC {\n\treadonly enableC?: false;\n}\n\nexport interface EnableD<I extends Identifiable> {\n\treadonly enableD: true;\n\treadonly value: I[\"id\"] | null;\n\treadonly setItem: (item: I | null) => void | Promise<void>;\n}\n\nexport interface DisableD<I extends Identifiable> {\n\treadonly enableD: false;\n\treadonly value: I[\"id\"];\n\treadonly setItem: (item: I) => void | Promise<void>;\n}\n\ntype MyComponentProps<I extends Identifiable> = (EnableA | DisableA) &\n\t(EnableB | DisableB) &\n\t(EnableC | DisableC) &\n\t(DisableD<I> | EnableD<I>);\n\nconst MyComponent = <I extends Identifiable>(props: MyComponentProps<I>) => {\n\treturn <>{props.value}</>;\n};\n\nconst Example = () => {\n\tconst [ item, setItem ] = useState<string | null>(null);\n\n\treturn <MyComponent\n\t\tvalue={item}\n\t\tsetItem={(item) => { // TS 5.8 would correctly derive `{ id: string } | null` as the type of item, but as of TS 5.9 it's 'any'.\n\t\t\tif (item) {\n\t\t\t\tsetItem(item.id);\n\t\t\t} else {\n\t\t\t\tsetItem(null);\n\t\t\t}\n\t\t}}\n\t\tenableD={true}\n\t/>;\n};\n```\n\n\n### \ud83d\ude41 Actual behavior\n\n`setItem={(item /* type is derived as any */) => {`\n\n### \ud83d\ude42 Expected behavior\n\n`setItem={(item /* type is derived as { id: string } | null */) => {`\n\n### Additional information about the issue\n\n_No response_",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "tests/baselines/reference/contextuallyTypedByDiscriminableUnion2.symbols",
+      "tests/baselines/reference/contextuallyTypedByDiscriminableUnion2.types",
+      "tests/cases/compiler/contextuallyTypedByDiscriminableUnion2.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 310,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-18",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62709,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62709",
+    "issueNumber": 62708,
+    "mergedAt": "2025-11-19T22:08:46Z",
+    "baseCommit": "1654ebfb54facadb3a0468ced0ca779ee323c7e5",
+    "promptSource": "issue",
+    "promptText": "Disallow `[await] using` statements under case/default clauses\n\n### \ud83d\udd0e Search Terms\n\nexplicit resource management, using, await using, switch, case clause, default clause\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions ______ and _______\n- This changed in commit or PR _______\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about _________\n- I was unable to test this on prior versions because _______\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?target=99&ts=6.0.0-dev.20251030#code/M4dwlgLgxgFgBACgLIEMIwHQCcUDsAmA9gLYICUZcA3gFBxxQrACmcADAFx31wCuwYXAHM4+AExs4AXmpwA2gGUAnsQBGhADYZ8YYAAdCLALrlqAXzhmA3N3qqszFAGsb3RizgBGLjzgoQKJB8AsKiYp7Ssooq6lo6+obMJpRUFta2cPaOLjRmNDTMAB4GWBDmNEA\n\n### \ud83d\udcbb Code\n\n```ts\nswitch (Math.random()) {\n  case 0:\n    using d20 = { [Symbol.dispose]() {} };\n    break;\n\n  case 1:\n    await using d21 = { [Symbol.dispose]() {} };\n    break;\n}\n\nexport {}\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nNo error happens.\n\n### \ud83d\ude42 Expected behavior\n\nThe error is reported that `using` / `await using` cannot be used here.\n\n### Additional information about the issue\n\nThe spec was updated to disallow this (https://github.com/rbuckton/ecma262/pull/14).\nRelated PRs in other projects:\n- https://github.com/babel/babel/pull/17323\n- https://github.com/acornjs/acorn/pull/1374\n\nSome tests needs to be updated. For example: https://[redacted path]#L98-L113",
+    "groundTruthFiles": [
+      "src/compiler/checker.ts",
+      "src/compiler/diagnosticMessages.json",
+      "src/compiler/transformers/esnext.ts",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=es2015).errors.txt",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=es2015).js",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=es2017).js",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=es2022).js",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=es5).errors.txt",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=es5).js",
+      "tests/baselines/reference/awaitUsingDeclarations.1(target=esnext).js",
+      "tests/baselines/reference/awaitUsingDeclarations.17.errors.txt",
+      "tests/baselines/reference/awaitUsingDeclarations.17.js",
+      "tests/baselines/reference/usingDeclarations.1(target=es2015).js",
+      "tests/baselines/reference/usingDeclarations.1(target=es2017).js",
+      "tests/baselines/reference/usingDeclarations.1(target=es2022).js",
+      "tests/baselines/reference/usingDeclarations.1(target=es5).js",
+      "tests/baselines/reference/usingDeclarations.1(target=esnext).js",
+      "tests/baselines/reference/usingDeclarations.17.errors.txt",
+      "tests/baselines/reference/usingDeclarations.17.js",
+      "tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts",
+      "tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.17.ts",
+      "tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.1.ts",
+      "tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.17.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/checker.ts",
+      "src/compiler/diagnosticMessages.json",
+      "src/compiler/transformers/esnext.ts"
+    ],
+    "diffStat": {
+      "files": 23,
+      "additions": 2488,
+      "deletions": 1787
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-19",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62873,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62873",
+    "issueNumber": 55843,
+    "mergedAt": "2025-12-11T19:46:41Z",
+    "baseCommit": "1da8266179589bbc977ccbd8712614ed5ddd3004",
+    "promptSource": "issue",
+    "promptText": "ES2020: fix String.prototype.matchAll type and description\n\n### \ud83d\udd0e Search Terms\n\nmatchAll\n\n### \ud83d\udd57 Version & Regression Information\n\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about RegExps and matchAll\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play?target=7#code/MYewdgzgLgBAtgTwMIFdojgeQEYCsCmwsAvDAN4CwAUDLTAFQDaAygnNiADYB0cAhlGAALAIKdOAXQAU0AE4BLMAHMAXDDmKlASjUBxfGHyyBIWQB4ASviUBRAB4AHe4RGzjCAHzlqdGAF9qAKpqUEgufG5OECUpRm54gHIAMxAQBN4BYTFOKURUdCw8QigtCS0AbmogA\n\n### \ud83d\udcbb Code\n\n```ts\nconst myCustomObject = {\n    *[Symbol.matchAll](string: string): Generator<RegExpExecArray> {\n    }\n}\n\nconsole.log([...'foo'.matchAll(myCustomObject)]);\n```\n\n\n### \ud83d\ude41 Actual behavior\n\nTS rejects this code, because `myCustomObject` is not an instance of `RegExp`.\n\n### \ud83d\ude42 Expected behavior\n\nAny value matching the following type should be accepted, including `myCustomObject`. The other parts of the RegExp object are not used.\n\n```ts\ntype MatchAllRegExpLike = {\n  [Symbol.matchAll](string: string): IterableIterator<RegExpExecArray>;\n  // If the object has a [Symbol.match] property that is truthy, its flags are checked. However, neither\n  // must be present, and even if it is present, [Symbol.match] doesn't have to be a function.\n  readonly [Symbol.match]?: any;\n  readonly flags?: string;\n};\n```\n\n### Additional information about the issue\n\nThis is distinct from #47310. That issue is about string-to-regexp conversion; this is about regexp-like objects.",
+    "groundTruthFiles": [
+      "src/lib/es2020.string.d.ts",
+      "tests/baselines/reference/stringMatchAll.types"
+    ],
+    "groundTruthCoreFiles": [
+      "src/lib/es2020.string.d.ts"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 7,
+      "deletions": 7
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-ts-20",
+    "family": "localization",
+    "repo": "microsoft/TypeScript",
+    "prNumber": 62593,
+    "prUrl": "https://github.com/microsoft/TypeScript/pull/62593",
+    "issueNumber": 62590,
+    "mergedAt": "2025-10-14T16:51:33Z",
+    "baseCommit": "0b6a24188686fcdaf6b6e31f53dc9718b693226d",
+    "promptSource": "issue",
+    "promptText": "Allow line break before import attributes `with` keyword\n\n### \ud83d\udd0e Search Terms\n\n\"import attributes\" \"line break\" \"parse\"\n\n### \ud83d\udd57 Version & Regression Information\n\n- This changed between versions ______ and _______\n- This changed in commit or PR _______\n- This is the behavior in every version I tried, and I reviewed the FAQ for entries about _________\n- I was unable to test this on prior versions because _______\n\n\n### \u23ef Playground Link\n\nhttps://www.typescriptlang.org/play/?#code/JYWwDg9gTgLgBAQwLACgCQAzKERwEQYQR6poDuwMAFnAN4wCeYApgFz4BWAzhAHZ4BfIA\n\n### \ud83d\udcbb Code\n\n```ts\nimport a\n\tfrom \"foo\"\n\twith {type: \"json\"}\n```\n\nI believe this is allowed by the spec.\n\n\n### \ud83d\ude41 Actual behavior\n\nTypeScript fails to parse.\n\n\n\n### \ud83d\ude42 Expected behavior\n\nNo error.\n\n### Additional information about the issue\n\nI'm from the Prettier team, we are trying to improve the format of import declarations with multiple attributes.\nI was thinking that we can break long declarations before the `from` or `with` keyword. (Not decided yet)\n\nBut since it can't be parsed, so we don't have this option at all.\n\n[Ref](https://github.com/prettier/prettier/issues/17071#issuecomment-3393021052)",
+    "groundTruthFiles": [
+      "src/compiler/parser.ts",
+      "tests/baselines/reference/importAttributes11.symbols",
+      "tests/baselines/reference/importAttributes11.types",
+      "tests/cases/conformance/importAttributes/importAttributes11.ts"
+    ],
+    "groundTruthCoreFiles": [
+      "src/compiler/parser.ts"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 77,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  }
+]

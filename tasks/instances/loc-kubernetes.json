@@ -1,0 +1,670 @@
+[
+  {
+    "id": "loc-k8s-01",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140380,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140380",
+    "issueNumber": 139197,
+    "mergedAt": "2026-07-14T20:29:18Z",
+    "baseCommit": "b031feb8b2e1d5c0e34611e38778e00c9797921d",
+    "promptSource": "issue",
+    "promptText": "Surface undeclared declarative-validation options as errors instead of silently disabling\n\n`+k8s:ifEnabled(SomeGate)=<tag>` and `+k8s:ifDisabled(SomeGate)=<tag>` condition on whether \"SomeGate\" appears in the `Options` slice that strategies pass via `DeclarativeValidationConfig`. Options is a []string; `HasOption` is `slices.Contains`. From [redacted path]: Unset options are disabled/false.\n\nSo if a strategy doesn't plumb a gate that its type's tags reference, DV silently behaves as if the gate is disabled \u2014 no codegen error, no runtime warning, no link between type-level gate references and strategy-level Options declarations.\n\nSeverity by lifecycle:\n  - Alpha/Beta rules: caught by the mismatch metric\n  (apiserver_validation_declarative_validation_mismatch_total) when DV diverges from HV.\n  - Standard rules: no mismatch check, so divergence is silent at runtime.\n\nCoverage check (`AssertDeclarativeCoverage`) is only a partial backstop. The rule key is (gvk, path,\n  errorType, origin), and origins are coarse. For example:\n```go\n    // +k8s:ifEnabled(G)=+k8s:minimum=0\n    // +k8s:ifDisabled(G)=+k8s:minimum=1\n```\n\nBoth branches produce errors with origin=\"minimum\" . If the strategy never plumbs G, the `ifDisabled` branch always fires and \"covers\" the rule; the ifEnabled branch is never actually exercised but coverage doesn't notice. Permissive variants like `+k8s:ifEnabled(G)=+k8s:optional` are also invisible to coverage, which tracks observed errors, not error suppression.\n\n#### Possible refactoring\nReshape `Options` to be more feature-gate-shaped (e.g. map[string]bool) and require explicit declaration of every referenced option. Referencing an undeclared option should be a loud failure (codegen lint, runtime panic, or both), not a silent \"treat as disabled\".\n\n#### Open questions for discussion:\n  - Detection point: codegen-time lint (cross-reference type tags against strategy Options) vs. runtime check\n   (panic on undeclared option lookup)?\n  - Migration: existing strategies relying on absence-means-disabled need updates.\n\n/sig api-machinery",
+    "groundTruthFiles": [
+      "pkg/api/testing/validation.go",
+      "pkg/registry/autoscaling/horizontalpodautoscaler/strategy.go",
+      "pkg/registry/scheduling/podgroup/strategy.go",
+      "pkg/registry/scheduling/workload/strategy.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/operation/operation.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/validate/enum.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/validate/enum_test.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/validate/options.go",
+      "staging/src/k8s.io/apimachinery/pkg/runtime/scheme.go",
+      "staging/src/k8s.io/apimachinery/pkg/runtime/scheme_test.go",
+      "staging/src/k8s.io/apimachinery/pkg/runtime/testing/validation.go",
+      "staging/src/k8s.io/apiserver/pkg/registry/rest/validate.go",
+      "staging/src/k8s.io/apiserver/pkg/registry/rest/validate_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/customvalidation/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/enum/options/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/levels/structs/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/discriminators/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/lists/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/maps/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/simple/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/subfields/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/unions/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/output_tests/tags/options/update/doc_test.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/testscheme/testscheme.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/validation.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/api/testing/validation.go",
+      "pkg/registry/autoscaling/horizontalpodautoscaler/strategy.go",
+      "pkg/registry/scheduling/podgroup/strategy.go",
+      "pkg/registry/scheduling/workload/strategy.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/operation/operation.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/validate/enum.go",
+      "staging/src/k8s.io/apimachinery/pkg/api/validate/options.go",
+      "staging/src/k8s.io/apimachinery/pkg/runtime/scheme.go",
+      "staging/src/k8s.io/apimachinery/pkg/runtime/testing/validation.go",
+      "staging/src/k8s.io/apiserver/pkg/registry/rest/validate.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/testscheme/testscheme.go",
+      "staging/src/k8s.io/code-generator/cmd/validation-gen/validation.go"
+    ],
+    "diffStat": {
+      "files": 25,
+      "additions": 251,
+      "deletions": 157
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-02",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140600,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140600",
+    "issueNumber": 140438,
+    "mergedAt": "2026-07-17T09:49:36Z",
+    "baseCommit": "9714bafcc4515de26804e9664a18ad941bade327",
+    "promptSource": "issue",
+    "promptText": "DRA consumable capacity: fix DistinctAttribute for requests with multiple devices\n\n### What happened?\n\nThe structured DRA allocator can return a device set that violates a `distinctAttribute` constraint when a single request allocates more than one device.\n\n`distinctAttributeConstraint` tracks the attribute values it has already seen in a map keyed by the request name:\n\n```go\nattributes map[string]resourceapi.DeviceAttribute\n```\n\nWhen a request allocates several devices, every device of that request is added under the same request-name key, so each device overwrites the previous one:\n\n```go\n// add(), first device of the request\nm.attributes[requestName] = *attribute\n...\n// add(), later devices of the same request\nif !m.matchesAttribute(*attribute) {\n    return false\n}\nm.attributes[requestName] = *attribute // overwrites the earlier device's value\n```\n\n`matchesAttribute` then only compares a new device against the surviving (most recent) value, not against all devices already chosen for the request. A device can therefore duplicate the value of an earlier device of the same request and still be accepted.\n\n#### Example\n\nOne request asks for three devices with `distinctAttribute` on `numa`, and the pool offers `numa` values `1, 2, 1, 3`:\n\n```text\ndevice-1 numa=1\ndevice-2 numa=2\ndevice-3 numa=1\ndevice-4 numa=3\n```\n\nThe allocator accepts `device-1`, `device-2`, then `device-3`:\n\n- add `device-1` \u2192 `attributes[req0] = 1`\n- add `device-2` \u2192 `2 != 1`, accepted, `attributes[req0] = 2`\n- add `device-3` \u2192 only `2` remains in the map, so `1 != 2`, accepted, `attributes[req0] = 1`\n\nThe result is `device-1`, `device-2`, `device-3`, in which `device-1` and `device-3` both have `numa=1`. This breaks the constraint, which requires the value to be unique across the request's devices.\n\n#### Relationship to #140300\n\n#140300 fixes a different constraint (`matchAttribute` list-intersection restore on backtrack) and notes that `distinctAttributeConstraint` is unaffected because its `remove` correctly deletes the request's map entry on backtrack. That is accurate for the backtracking path and for a request that contributes a single device. The case here is separate: it is `add` overwriting an earlier device of the same multi-device request, so the map never holds more than one of the request's values at a time. `remove` is not involved.\n\n### What did you expect to happen?\n\nWhen one request allocates multiple devices under a `distinctAttribute` constraint, all of those devices must have distinct values for the attribute.\n\nFor the example above, the correct allocation skips `device-3` (a duplicate of `device-1`) and takes `device-4`:\n\n```text\ndevice-1 numa=1\ndevice-2 numa=2\ndevice-4 numa=3\n```\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nAdd the following case to the shared `allocatortesting` table:\n\n<details>\n<summary>Regression test</summary>\n\n```go\n\"distinct-constraint-single-request-multiple-devices\": {\n    claimsToAllocate: objects(\n        claimWithRequests(claim0,\n            []resourceapi.DeviceConstraint{{DistinctAttribute: &intAttribute}},\n            request(req0, classA, 3),\n        ),\n    ),\n    classes: objects(class(classA, driverA)),\n    slices: unwrapResourceSlices(\n        sliceWithDevices(slice1, node1, pool1, driverA,\n            device(device1, nil, map[resourceapi.QualifiedName]resourceapi.DeviceAttribute{\n                \"numa\": {IntValue: ptr.To(int64(1))},\n            }),\n            device(device2, nil, map[resourceapi.QualifiedName]resourceapi.DeviceAttribute{\n                \"numa\": {IntValue: ptr.To(int64(2))},\n            }),\n            device(device3, nil, map[resourceapi.QualifiedName]resourceapi.DeviceAttribute{\n                \"numa\": {IntValue: ptr.To(int64(1))},\n            }),\n            device(device4, nil, map[resourceapi.QualifiedName]resourceapi.DeviceAttribute{\n                \"numa\": {IntValue: ptr.To(int64(3))},\n            }),\n        ),\n    ),\n    node: node(node1, region1),\n    // device1 (1) and device2 (2) are distinct; device3 (1) duplicates\n    // device1 and must be skipped; device4 (3) completes the distinct set.\n    expectResults: []any{allocationResult(\n        localNodeSelector(node1),\n        deviceAllocationResult(req0, driverA, pool1, device1, false),\n        deviceAllocationResult(req0, driverA, pool1, device2, false),\n        deviceAllocationResult(req0, driverA, pool1, device4, false),\n    )},\n},\n```\n\n</details>\n\nFrom `staging/src/k8s.io/dynamic-resource-allocation`, run:\n\n```console\ngo test ./structured/... \\\n  -run 'TestAllocator/distinct-constraint-single-request-multiple-devices' \\\n  -count=1 \\\n  -v\n```\n\nOn current master the case fails on all variants. At verbosity level 7 the allocator logs show `device-3` being accepted even though it duplicates `device-1`:\n\n```text\ndistinctAttributeConstraint: Constraint satisfied by device device=\"driver-a/pool-1/device-3\" numDevices=3\nDevice allocated device=\"driver-a/pool-1/device-3\"\n```\n\nThe allocated set is `device-1`, `device-2`, `device-3` instead of the expected `device-1`, `device-2`, `device-4`.\n\n### Anything else we need to know?\n\nKeying the seen-values map by the request name records only one value per request, which is enough when each request contributes one device but not when a request allocates several devices. Re-keying by `DeviceID` alone is not sufficient either, because an allow-multiple device can be allocated more than once. A fix likely needs to record each successful `add` separately (for example a per-request list or a stack) so that all of a request's chosen values are compared, and so `remove` undoes exactly the value added by the candidate being backtracked.\n\nThe same shape is present in the stable, incubating, and experimental allocator variants, so all three would need the change and coverage in the shared allocator test.\n\nThe type's doc comment (`All devices must share the same value ... We don't need to track *which* devices are part of the set, only how many`) describes match semantics rather than distinct semantics and looks copied from `matchAttributeConstraint`.\n\nThis is independent of the reserved-state rollback in #140431. The reproduction is allocator-only and does not require a running cluster, DRA driver, container runtime, or cloud provider.\n\nNo feature gate is required for the scalar `distinctAttribute` constraint; it is part of the GA `resource.k8s.io/v1` API. The default feature configuration selects the incubating allocator variant, which has this behavior.\n\n### Kubernetes version\n\n```console\nmaster @ 16e45f3b5e6a76a1ac741550e3a65980eea783c2\nGo 1.26\n```\n\n### Cloud provider\n\n```text\nN/A - allocator-only unit-test reproduction\n```\n\n### OS version\n\n```text\nN/A - allocator-only unit-test reproduction\n```\n\n### Install tools\n\n```text\nN/A - source build\n```\n\n### Container runtime (CRI) and version (if applicable)\n\n```text\nN/A\n```\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n```text\nN/A\n```\n\n/sig node\n/wg device-management",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/constraint.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/constraint.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/constraint.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/constraint.go"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 100,
+      "deletions": 35
+    },
+    "flags": [
+      "issue-linked"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-03",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140442,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140442",
+    "issueNumber": 140441,
+    "mergedAt": "2026-07-21T12:08:15Z",
+    "baseCommit": "2192afa9f369883debb4bd43a1f9177aeab80a8e",
+    "promptSource": "issue",
+    "promptText": "DRA: reject an out-of-range consumable-capacity request\n\n### What happened?\n\nThe structured DRA allocator's consumable-capacity rounding overflows int64 for a large capacity request, so a device is allocated for a request it cannot satisfy and its consumed capacity is recorded as a negative value.\n\n`roundUpRange` (in `structured/internal/{incubating,experimental}/[redacted path]`) rounds a request up to the next `Min + n*Step` using int64 arithmetic:\n\n```go\nrequestedInt64 := requestedVal.Value()\nstep := validRange.Step.Value()\nmin := validRange.Min.Value()\nadded := (requestedInt64 - min)\nn := added / step\nmod := added % step\nif mod != 0 {\n    n += 1\n}\nval := min + step*n\nreturn *resource.NewQuantity(val, resource.BinarySI)\n```\n\nFor a request near `math.MaxInt64` with a `ValidRange` that has a `Step`, `min + step*n` exceeds `math.MaxInt64` and wraps to a negative value. That negative consumed capacity then passes both the policy check (`violateValidRange`: a negative value is below `Max`) and the over-capacity check (`clone[name].Cmp(cap.Value)`: a negative value is below the device capacity), so the device is accepted.\n\n#### Impact\n\n- A request far larger than the device's capacity is accepted instead of rejected.\n- The device's consumed capacity for that allocation is recorded as a large negative quantity, which corrupts the running total for that shared allow-multiple device, so later requests can over-consume it.\n\n#### Reachability\n\nThe request capacity is not bounded by validation. `validateExactDeviceRequest` (`[redacted path]`) validates the device class, selectors, allocation mode, count, and tolerations, but not the `Capacity` field, so a claim may carry any positive int64 in `request.capacity.requests[name]`. The device-side policy is validated (`Min + Step <= capacity`), but that does not bound the request. The default feature configuration selects the incubating allocator, which has this behavior.\n\n### What did you expect to happen?\n\nA capacity request far larger than the device capacity should be rejected, and consumed capacity should never be negative.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nAdd this case to the shared `allocatortesting` table:\n\n<details>\n<summary>Regression test</summary>\n\n```go\n\"consumable-capacity-range-policy-step-request-overflow\": {\n    features: Features{\n        ConsumableCapacity: true,\n    },\n    claimsToAllocate: objects(\n        claim(claim0).withRequests(deviceRequest(req0, classA, 1).withCapacityRequest(resource.NewQuantity(9223372036854775807, resource.BinarySI))),\n    ),\n    classes: objects(classWithAllowMultipleAllocations(classA, driverA, true)),\n    slices: unwrapResourceSlices(\n        sliceWithDevices(slice1, node1, pool1, driverA,\n            device(device1, nil, nil).withAllowMultipleAllocations().withCapacityRequestPolicyRange(map[resourceapi.QualifiedName]resource.Quantity{capacity0: four}),\n        ),\n    ),\n    node:          node(node1, region1),\n    expectResults: []any{},\n},\n```\n\n</details>\n\nFrom `staging/src/k8s.io/dynamic-resource-allocation`, run:\n\n```console\ngo test ./structured/... \\\n  -run 'TestAllocator/consumable-capacity-range-policy-step-request-overflow' \\\n  -count=1 -v\n```\n\nThe device has capacity 4 with a `Min=2, Step=2, Max=4` policy, and the claim requests `math.MaxInt64`. Expected: no allocation. On current master, `device-1` is allocated (the logs show `Device allocated` and a negative `consumed capacity`), because `roundUpRange` overflowed to a negative value. The case fails on the incubating and experimental variants; stable does not support ConsumableCapacity.\n\n### Anything else we need to know?\n\n`roundUpRange` and `violateValidRange` both convert `resource.Quantity` to int64 via `.Value()` and do plain int64 arithmetic. #140161 reworks `CapacityRequestPolicyRange` for fractional quantities but does not touch this overflow. A fix could compute the rounding with `resource.Quantity` arithmetic (or saturate at `math.MaxInt64`), and validation could additionally bound the request against the device capacity.\n\nThe reproduction is allocator-only and does not require a running cluster, DRA driver, container runtime, or cloud provider.\n\nFeature gate:\n\n```text\nDRAConsumableCapacity=true\n```\n\n`DRAConsumableCapacity` is beta and enabled by default starting with Kubernetes 1.36.\n\n### Kubernetes version\n\n```console\nmaster @ 16e45f3b5e6a76a1ac741550e3a65980eea783c2\nGo 1.26\n```\n\n### Cloud provider\n\n```text\nN/A - allocator-only unit-test reproduction\n```\n\n### OS version\n\n```text\nN/A - allocator-only unit-test reproduction\n```\n\n### Install tools\n\n```text\nN/A - source build\n```\n\n### Container runtime (CRI) and version (if applicable)\n\n```text\nN/A\n```\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n```text\nN/A\n```\n\n/sig node\n/wg device-management",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/consumable_capacity.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/consumable_capacity_test.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/consumable_capacity.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/consumable_capacity_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/consumable_capacity.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/consumable_capacity.go"
+    ],
+    "diffStat": {
+      "files": 7,
+      "additions": 458,
+      "deletions": 103
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-04",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140435,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140435",
+    "issueNumber": 140434,
+    "mergedAt": "2026-07-13T08:10:20Z",
+    "baseCommit": "3473c0534f55f8354abb35bddc8ae2cad0e73d88",
+    "promptSource": "issue",
+    "promptText": "DRA: key the structured allocator counter caches by PoolID\n\n### What happened?\n\nThe structured DRA allocator scopes resource pools by both driver and pool name, but its shared-counter caches are keyed by the pool name alone.\n\nWhen two different drivers publish pools with the same name on the same node, and devices in both pools consume counters, their counter accounting collides. Allocating a device from the first driver's pool can cause an otherwise available device from the second driver's independent pool to be rejected with `Insufficient counters`.\n\nFor example:\n\n```text\ndriver-a / pool-1\ndriver-b / pool-1\n```\n\nare distinct resource pools, but both currently use the same cache key, `pool-1`.\n\n#### Root cause\n\n`checkAvailableCounters` drops the driver from the pool identity:\n\n```go\npool := device.pool\npoolName := pool.PoolID.Pool\n\navailableCountersForPool, found := alloc.availableCounters[poolName]\n...\nconsumedCountersForPool, found := alloc.consumedCounters[poolName]\n```\n\nThe associated maps are also keyed only by the pool name:\n\n```go\navailableCounters map[draapi.UniqueString]counterSets\nconsumedCounters  map[draapi.UniqueString]counterSets\n```\n\nElsewhere, resource pools are correctly identified and grouped with:\n\n```go\nPoolID{Driver, Pool}\n```\n\nTherefore, `driver-a/pool-1` and `driver-b/pool-1` share the same entries in both counter maps.\n\nThe first pool that initializes `availableCounters[poolName]` determines the cached counter definitions. During allocation, `consumedCounters[poolName]` then aggregates in-flight consumption from devices belonging to both drivers.\n\nIn the minimal reproduction below, both pools have an independent `counter-set-1/c: 1`. After `driver-a/pool-1/device-1` consumes its own counter, the allocator incorrectly treats that consumption as belonging to `driver-b/pool-1` too and rejects `device-2`.\n\nWith different counter definitions or limits, the same key collision may also cause a device to be evaluated against another driver's counter set.\n\n### What did you expect to happen?\n\nPools belonging to different drivers must have independent shared-counter accounting, even when their pool names are identical.\n\nBoth of these devices should allocate:\n\n```text\ndriver-a/pool-1/device-1\ndriver-b/pool-1/device-2\n```\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nAdd the following case to the shared `allocatortesting` table:\n\n<details>\n<summary>Regression test</summary>\n\n```go\n\"partitionable-devices-counter-sets-scoped-per-driver\": {\n    features: Features{\n        PartitionableDevices: true,\n    },\n    claimsToAllocate: objects(\n        claimWithRequests(claim0, nil, request(req0, classA, 1)),\n        claimWithRequests(claim1, nil, request(req1, classB, 1)),\n    ),\n    classes: objects(\n        class(classA, driverA),\n        class(classB, driverB),\n    ),\n    slices: unwrapResourceSlices(\n        // driverA / pool-1 has its own counterSet1 (c:1) and device1.\n        sliceWithDevices(slice1, node1, resourcePool(pool1, 2), driverA,\n            device(device1, nil, nil).withDeviceCounterConsumption(\n                deviceCounterConsumption(\n                    counterSet1,\n                    map[string]resource.Quantity{\n                        \"c\": resource.MustParse(\"1\"),\n                    },\n                ),\n            ),\n        ),\n        sliceWithCounterSets(slice2, node1, resourcePool(pool1, 2), driverA,\n            counterSet(\n                counterSet1,\n                map[string]resource.Quantity{\n                    \"c\": resource.MustParse(\"1\"),\n                },\n            ),\n        ),\n\n        // driverB / pool-1 has the same pool and counter-set names, but is an\n        // independent pool because it belongs to a different driver.\n        sliceWithDevices(slice3, node1, resourcePool(pool1, 2), driverB,\n            device(device2, nil, nil).withDeviceCounterConsumption(\n                deviceCounterConsumption(\n                    counterSet1,\n                    map[string]resource.Quantity{\n                        \"c\": resource.MustParse(\"1\"),\n                    },\n                ),\n            ),\n        ),\n        sliceWithCounterSets(slice4, node1, resourcePool(pool1, 2), driverB,\n            counterSet(\n                counterSet1,\n                map[string]resource.Quantity{\n                    \"c\": resource.MustParse(\"1\"),\n                },\n            ),\n        ),\n    ),\n    node: node(node1, region1),\n    expectResults: []any{\n        allocationResult(\n            localNodeSelector(node1),\n            deviceAllocationResult(\n                req0,\n                driverA,\n                pool1,\n                device1,\n                false,\n            ),\n        ),\n        allocationResult(\n            localNodeSelector(node1),\n            deviceAllocationResult(\n                req1,\n                driverB,\n                pool1,\n                device2,\n                false,\n            ),\n        ),\n    },\n},\n```\n\n</details>\n\nFrom `staging/src/k8s.io/dynamic-resource-allocation`, run:\n\n```console\ngo test ./structured/... \\\n  -run 'TestAllocator/partitionable-devices-counter-sets-scoped-per-driver' \\\n  -count=1 \\\n  -v\n```\n\nOn current master, the allocation fails. At verbosity level 7, the allocator logs show that the second driver's device is rejected after the first driver's independent device is allocated:\n\n```text\nDevice allocated device=\"driver-a/pool-1/device-1\"\nInsufficient counters device=\"driver-b/pool-1/device-2\"\nDevice not usable device=\"driver-b/pool-1/device-2\"\n```\n\nThe test passes after changing the counter-cache keys and their lookups from the pool name to the complete `PoolID`.\n\n### Anything else we need to know?\n\nThe proposed fix is to key both maps by `PoolID`:\n\n```go\navailableCounters map[PoolID]counterSets\nconsumedCounters  map[PoolID]counterSets\n```\n\nand use:\n\n```go\npoolID := pool.PoolID\n```\n\nfor all lookup, insertion, and counter-deallocation paths.\n\nThis matches the identity already used when the allocator gathers and groups resource pools.\n\nThe same pool-name-only counter-cache shape is present in the stable, incubating, and experimental allocator variants, so all three variants should be updated together and covered by the shared allocator test.\n\nThis bug is independent of the reserved-state rollback addressed by #140431.\n\nThe reproduction is allocator-only and does not require a running cluster, DRA driver, container runtime, or cloud provider.\n\nFeature gate:\n\n```text\nDRAPartitionableDevices=true\n```\n\n`DRAPartitionableDevices` is beta and enabled by default starting with Kubernetes 1.36.\n\n### Kubernetes version\n\n```console\nmaster @ 16e45f3b5e6a76a1ac741550e3a65980eea783c2\nGo 1.26\n```\n\n### Cloud provider\n\n```text\nN/A \u2014 allocator-only unit-test reproduction\n```\n\n### OS version\n\n```text\nN/A \u2014 allocator-only unit-test reproduction\n```\n\n### Install tools\n\n```text\nN/A \u2014 source build\n```\n\n### Container runtime (CRI) and version (if applicable)\n\n```text\nN/A\n```\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n```text\nN/A\n```\n\n/sig node\n/wg device-management",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/stable/allocator_stable.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/stable/allocator_stable.go"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 118,
+      "deletions": 39
+    },
+    "flags": [
+      "issue-linked"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-05",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140431,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140431",
+    "issueNumber": 140436,
+    "mergedAt": "2026-07-15T14:27:21Z",
+    "baseCommit": "d5b7de173072ad236c92443fee46786566413d49",
+    "promptSource": "issue",
+    "promptText": "DRA: roll back reserved state in allocateDevice\n\n### What happened?\n\nThe structured DRA allocator can leave reserved state behind when it stops considering a candidate device, which can make a schedulable pod fail to schedule.\n\n`allocateDevice` reserves a device's shared counters and adds claim constraints before it may reject the candidate on a device taint or a claim constraint. For a candidate it accepts, it also reserves consumable capacity, and the backtracking search later has to undo all of that. Some of these paths did not reverse what they had done:\n\n- A candidate rejected on a device taint or a claim constraint kept its reserved shared counters.\n- The success undo for an allow-multiple device released its capacity but not the counters it had reserved on its first allocation, so backtracking leaked them.\n\nA leaked counter reservation makes the allocator treat a counter set as exhausted, so it fails to allocate a device combination a node can satisfy, and a schedulable pod stays pending.\n\nThe consumable-capacity rejection path does not leak capacity, because the capacity check runs before the reservation. What it can leave behind is the claim constraint added just before the check.\n\n### What did you expect to happen?\n\nWhen the allocator rejects or backtracks a candidate, every reservation it made for that candidate (shared counters, claim constraints, device marking, consumable capacity) should be released, so a later candidate combination is evaluated against the correct available state.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nFour cases in the shared `allocatortesting` table reproduce it. Each asserts the exact allocated devices:\n\n- `partitionable-devices-taint-releases-counter`\n- `partitionable-devices-constraint-releases-counter`\n- `partitionable-consumable-capacity-backtrack-releases-counter`\n- `consumable-capacity-rejection-rolls-back-constraints`\n\nThese cases are added by the fix PR, so to reproduce, apply only the `[redacted path]` test additions from #140431 onto the reported master commit, then run:\n\n```console\ncd staging/src/k8s.io/dynamic-resource-allocation\n\ngo test \\\n  ./structured/internal/stable \\\n  ./structured/internal/incubating \\\n  ./structured/internal/experimental \\\n  -run 'TestAllocator/(partitionable-devices-taint-releases-counter|partitionable-devices-constraint-releases-counter|partitionable-consumable-capacity-backtrack-releases-counter|consumable-capacity-rejection-rolls-back-constraints)$' \\\n  -count=1\n```\n\nWith only the regression-test changes applied, these cases fail on the reported master commit. They pass with the implementation changes from #140431.\n\nThe default feature configuration selects the incubating allocator (ConsumableCapacity and the device binding and status gates are on by default, and stable does not support them), so this is reachable on default clusters. The stable and experimental variants carry the same shape.\n\n### Anything else we need to know?\n\nProposed fix: #140431.\n\nThat PR records what each `allocateDevice` call mutated in a `deviceRollbackState` value and reverses it with one `rollbackDevice` method, called on every rejection path after a counter reservation (including the `must` error path) and returned as the success undo, so the rejection cleanup and the backtracking undo can no longer drift apart. All three allocator variants are fixed together.\n\nTwo further cases in the same test table cover the fix rather than reproduce the master bug, so they pass on the reported master commit:\n\n- `partitionable-empty-capacity-multiple-share-backtrack-keeps-counter-ownership`: for an allow-multiple device with no consumable capacity, its capacity-map entry doubles as the marker that lets a later share skip the counter check. The rollback must not delete it while another share is still active; doing so recharges the device's counter for a later share and rejects that share wrongly. This guards the new rollback against over-removing the marker.\n- `partitionable-all-mode-constraint-must-error-with-reserved-counter`: exercises the `must` error path with a reserved counter. That error aborts the allocation, so the case locks the error contract and runs the rollback branch rather than reproducing a leak.\n\n### Kubernetes version\n\n```console\nmaster at 16e45f3b5e6a76a1ac741550e3a65980eea783c2\nGo 1.26\n```\n\n### Feature gates\n\n```text\nDRAPartitionableDevices=true\nDRAConsumableCapacity=true\n```\n\nBoth are beta and enabled by default starting with Kubernetes 1.36.\n\n### Cloud provider\n\n```text\nN/A - reproduced as a structured allocator unit test.\n```\n\n/sig node\n/wg device-management",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/stable/allocator_stable.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/stable/allocator_stable.go"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 546,
+      "deletions": 74
+    },
+    "flags": [
+      "issue-linked"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-06",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140325,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140325",
+    "issueNumber": 140300,
+    "mergedAt": "2026-07-14T08:02:22Z",
+    "baseCommit": "b8eff9b2783e33b9578b5089f5540c9d7d3857e1",
+    "promptSource": "issue",
+    "promptText": "KEP-5491: restore the intersection on backtrack in `matchAttribute` constraint when DRAListTypeAttributes is enabled\n\n/wg device-management\n/sig scheduling\nKEP: https://github.com/kubernetes/enhancements/issues/5491\n\n_This bug is originally reported by @pohly in a private communication._\n\n### What happened?\n\nWhen using `DRAListTypeAttributes` is enabled (list-type device attributes),  `matchAttribute` fails the device allcation even when a valid combination of devices exists.\n\nFor example, given four devices where attributes are lists of values:\n- `dev1: attr=[1,2]`\n- `dev2: attr=[1]`\n- `dev3: attr=[2]`\n- `dev4: attr=[2]`\n\nThe device allocator fails to find the valid allocation \u00a0`{dev1, dev3, dev4}`\u00a0 because after removing \u00a0`dev2`\u00a0during backtracking, \u00a0the intersection\u00a0kept in the allocator is still \u00a0`{1}`\u00a0 (stale from when \u00a0`dev2`\u00a0 was added), causing \u00a0`dev3`\u00a0 and \u00a0`dev4`\u00a0 to be incorrectly rejected as below:\n\n1. Add \u00a0`dev1`\u00a0 \u2192 intersection becomes \u00a0`{1,2}`\u00a0\n1. Add \u00a0`dev2`\u00a0 \u2192 intersection shrinks to \u00a0`{1}`\u00a0\n1. Try \u00a0`dev3`\u00a0 \u2192 \u00a0`{2} \u2229 {1} = \u2205`\u00a0 \u2192 rejected\n1. Try \u00a0`dev4`\u00a0 \u2192 same rejection\n1. Backtrack: remove \u00a0`dev2`\u00a0 \u2192 \u00a0only`numDevices`\u00a0 goes to 1, but intersection is still \u00a0`{1}` (BUG)\u00a0\n1. Retry \u00a0`dev3`\u00a0 \u2192 rejected (wrong! \u00a0`{1,2} \u2229 {2} = {2}`\u00a0 is valid)\n1. Allocation fails despite \u00a0`{dev1, dev3, dev4}`\u00a0 being a valid solution\n\n### What did you expect to happen?\n\nThe allocator should successfully return a valid set of 3 devices that satisfies the \u00a0`matchAttribute` constraint, such as \u00a0`{dev1, dev3, dev4}`.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\n1. Enable the `DRAListTypeAttributes`\u00a0 feature gate\n2. Create devices with list-type attributes as described above (4 devices, \u00a0`attr` attribute as a list)\n3. Create a \u00a0`ResourceClaim` requesting 3 devices with a `matchAttribute`\u00a0 constraint on \u00a0`attr`\n4. Observe that allocation fails despite `{dev1, dev3, dev4}`\u00a0being a valid solution\n\n### Anything else we need to know?\n\n### Root cause (allocator internals):\n\nThe bug is in [`matchAttributeConstraint`](https://[redacted path]#L865-L878)\u00a0in [the experimental allocator](https://[redacted path]).\n\nThe allocator uses recursive depth-first search with backtracking. When a device is tentatively added to the `matchAttributeConstarint`, [`add()`](https://[redacted path]#L880)\u00a0narrows the intersection\u00a0to the running intersection of all device attribute sets. However, when the allocator backtracks and calls [`remove()`](https://[redacted path]#L965), the intersection\u00a0is _never_ restored. Subsequent candidates are then evaluated against a stale, over-restricted intersection and incorrectly rejected.\n\nNote: _`distinctAttributeConstraint` does not have this bug_ \u2014 it stores per-device attributes in a [`map[requestName]attribute` and correctly removes entries on backtrack](https://[redacted path]#L41).\n\n### Proposed fix approaches:\n\n#### Option A: Intersection stack\n\nPush the intersection before narrowing in `add()`, pop it back in `remove()`.\n\n- \u2705 `O(1)` per add/remove\n- \u26a0\ufe0f Relies on the allocator's device search order (it works today due to Depth-First search structure in the allocator, but is fragile to future refactors)\n\n#### Option B: Store per-device sets, recompute on remove\n\nKeep a `map[deviceID]deviceAttributeSet`; recompute the intersection from scratch in `remove()`. It is a similar approach to the `distinctAttributeConstraint` implementation\n\n- \u2705 Correct regardless of removal order\n- \u2705 Consistent with existing patterns in the codebase\n- \u26a0\ufe0f `O(n)` per remove \u2014 impact could be limited in practice since the number of search target devices would typically be single digits\n\nGenerally, _Option A_ would be preferred. I'd be glad to have feedback!\n\n### Kubernetes version\n\n<details>\n\n```console\n$ kubectl version\nServer Version: v1.36.0\n```\n\n</details>\n\n\n### Cloud provider\n\n<details>\nN/A\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release\n# paste output here\n$ uname -a\n# paste output here\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/constraint.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/constraint.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 123,
+      "deletions": 37
+    },
+    "flags": [
+      "issue-linked"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-07",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 139778,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/139778",
+    "issueNumber": 114642,
+    "mergedAt": "2026-07-14T11:49:18Z",
+    "baseCommit": "c6d6dd6ef8dd78d63d42d39d9989045ca162c1d5",
+    "promptSource": "issue",
+    "promptText": "node: cpumanager: consider align-by-socket when distribute-cpus-across-numa is enabled\n\n### What happened?\n\nSome of the alpha features for cpu manager, specifically the distribute-cpus-across-numa and the align-by-socket are not working together, when they should in theory. \nTo give some context, my system has two sockets, each one of which has two NUMA nodes, for a total of 4 NUMA nodes:\n![image](https://user-images.githubusercontent.com/121176508/208925634-8f86900e-c166-498f-8b9e-8816e5e13516.png)\nThis is the CPU layout in my system. The NUMA nodes with the same color are the NUMA nodes that are on the same socket. In this case, there is 14 CPUs per NUMA node. \nThe problem is when I try to reserve 15 CPUs for a guaranteed QoS pod, where only CPU manager static policy is enabled, as well as the two features mentioned above. The problem is the CPUs that are allocated to a pod:\n![image](https://user-images.githubusercontent.com/121176508/208926651-339ec0d0-1cb2-4eb7-b017-8dd5af5bed92.png)\nThe CPU IDs in bold characters are the CPUs that are assigned to the pod: 1-2,5-6,9-10,13-14,29-30,33-34,37-38,42\nWhile the distribute-cpus-across-numa is working correctly, it is not aligning by socket, since the CPUs assigned are not on the same socket.\n\n### What did you expect to happen?\n\nI would expect that both the distribute-cpus-across-numa and the align-by-socket features to work simultaneously. There should also be aligning by socket. In other words, the pod CPUs should be: \n![image](https://user-images.githubusercontent.com/121176508/208927387-a621d722-210d-40bf-ada8-7dd08c4f7c8e.png)\nSince they are on the same socket, but also distributing across numa \n\n### How can we reproduce it (as minimally and precisely as possible)?\n\n- Set up system with two socket such that each socket uses up two NUMA nodes, for a total of 4\n- Set up static policy on the kubelet with minimal kube-reserved and system-reserved, and the two alphaa features enabled: align-by-socket and distribute-cpus-across-numa\n- Deploy a guaranteed QoS pod that requires 1 CPU above the amount of CPUs per NUMA node (in my case, I have 14 CPUs per NUMA node, so I request 15)\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\n<details>\n\n```console\n$ kubectl version\nWARNING: This version information is deprecated and will be replaced with the output from kubectl version --short.  Use --output=yaml|json to get the full version.\nClient Version: version.Info{Major:\"1\", Minor:\"26\", GitVersion:\"v1.26.0\", GitCommit:\"b46a3f887ca979b1a5d14fd39cb1af43e7e5d12d\", GitTreeState:\"clean\", BuildDate:\"2022-12-08T19:58:30Z\", GoVersion:\"go1.19.4\", Compiler:\"gc\", Platform:\"linux/amd64\"}\nKustomize Version: v4.5.7\nServer Version: version.Info{Major:\"1\", Minor:\"26\", GitVersion:\"v1.26.0\", GitCommit:\"b46a3f887ca979b1a5d14fd39cb1af43e7e5d12d\", GitTreeState:\"clean\", BuildDate:\"2022-12-08T19:51:45Z\", GoVersion:\"go1.19.4\", Compiler:\"gc\", Platform:\"linux/amd64\"}\n```\n\n</details>\n\n\n### Cloud provider\n\nCannot disclose\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release\n# paste output here\n$ uname -a\n# paste output here\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "pkg/kubelet/cm/cpumanager/cpu_assignment.go",
+      "pkg/kubelet/cm/cpumanager/cpu_assignment_test.go",
+      "pkg/kubelet/cm/cpumanager/policy_static.go",
+      "pkg/kubelet/cm/cpumanager/policy_static_test.go",
+      "pkg/kubelet/cm/cpumanager/policy_test.go",
+      "pkg/kubelet/cm/cpumanager/topology/topology.go",
+      "pkg/kubelet/cm/cpumanager/topology/topology_test.go",
+      "test/e2e_node/cpu_manager_test.go",
+      "test/e2e_node/topology_manager_test.go",
+      "test/e2e_node/util_machineinfo_linux.go",
+      "test/e2e_node/util_machineinfo_unsupported.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/kubelet/cm/cpumanager/cpu_assignment.go",
+      "pkg/kubelet/cm/cpumanager/policy_static.go",
+      "pkg/kubelet/cm/cpumanager/topology/topology.go"
+    ],
+    "diffStat": {
+      "files": 11,
+      "additions": 515,
+      "deletions": 15
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-08",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140437,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140437",
+    "issueNumber": 140433,
+    "mergedAt": "2026-07-20T20:06:32Z",
+    "baseCommit": "37c7850cd0db2b3eac2402aece41433183ee24ca",
+    "promptSource": "issue",
+    "promptText": "DRA: skip the counter check for a persisted shared device\n\n### What happened?\n\nWhen a device both allows multiple allocations (`DRAConsumableCapacity`) and consumes shared counters (`DRAPartitionableDevices`), a persisted shared allocation can cause the device's counters to be accounted for twice during a later scheduling cycle.\n\nThis occurs when the earlier allocation result contains a `ShareID` but no `ConsumedCapacity`. In that state, the device is represented in `AllocatedSharedDeviceIDs`, but it has no entry in `AggregatedCapacity`.\n\nWhen a later claim attempts to share the same device, the structured allocator rejects it with:\n\n```text\nInsufficient counters device=\"driver-a/pool-1/device-1\"\nDevice not usable device=\"driver-a/pool-1/device-1\"\n```\n\nThe persisted allocation has already caused the device's counters to be subtracted from the pool. The new allocation attempt nevertheless charges the same counters again, causing a false counter exhaustion.\n\n### Root cause\n\n`allocateDevice` skips the counter availability check for an allow-multiple device only when `deviceCapacityInUse` returns true:\n\n```go\nskipCounterCheck := allowMultipleAllocations && alloc.deviceCapacityInUse(device.id)\n```\n\n`deviceCapacityInUse` only checks persisted aggregated capacity and capacity reserved during the current allocation search:\n\n```go\nfunc (alloc *allocator) deviceCapacityInUse(deviceID DeviceID) bool {\n    _, found := alloc.allocatedState.AggregatedCapacity[deviceID]\n    return found || alloc.allocatingCapacityForAnyClaim(deviceID)\n}\n```\n\nA persisted shared allocation without consumed capacity has:\n\n```text\nAllocatedSharedDeviceIDs: contains device1/share-A\nAggregatedCapacity:       no entry for device1\n```\n\nCounter availability is initialized through `IsDeviceAllocated`, which does recognize `AllocatedSharedDeviceIDs`. Therefore, the persisted allocation already causes device1's counters to be subtracted from the available pool.\n\nHowever, `deviceCapacityInUse` does not recognize `AllocatedSharedDeviceIDs`. Consequently:\n\n```text\npersisted share ID\n    \u2193\nIsDeviceAllocated(device1) == true\n    \u2193\ndevice1's counters are subtracted from availableCounters\n    \u2193\ndeviceCapacityInUse(device1) == false\n    \u2193\nskipCounterCheck == false\n    \u2193\ncheckAvailableCounters charges device1's counters again\n    \u2193\nfalse \"Insufficient counters\"\n```\n\nThis appears to be a remaining edge case after #134103. That change added the counter-check skip when some device capacity is already in use, but a shared allocation without a persisted `AggregatedCapacity` entry is not covered by that predicate.\n\n### What did you expect to happen?\n\nThe existing allocation already represents device1 as a shared, allow-multiple device, and its shared counters have already been accounted for.\n\nBecause the device permits multiple allocations and the new allocation consumes no per-share capacity, a second claim should be able to share device1 without charging its physical shared counters again.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nThe following case can be added to the shared `allocatortesting` table:\n\n```go\n\"partitionable-consumable-capacity-shared-device-counter-not-recharged\": {\n    features: Features{\n        PartitionableDevices: true,\n        ConsumableCapacity:   true,\n    },\n    // device1 already has a persisted shared allocation. It is represented\n    // only by a share ID, with no AggregatedCapacity entry.\n    allocatedSharedDeviceIDs: sets.New(\n        internal.MakeSharedDeviceID(\n            MakeDeviceID(driverA, pool1, device1),\n            &fixedShareID,\n        ),\n    ),\n    claimsToAllocate: objects(\n        claimWithRequests(claim0, nil, request(req0, classA, 1)),\n    ),\n    classes: objects(class(classA, driverA)),\n    slices: unwrapResourceSlices(\n        sliceWithDevices(\n            slice1,\n            node1,\n            resourcePool(pool1, 2),\n            driverA,\n            device(device1, nil, nil).\n                withAllowMultipleAllocations().\n                withDeviceCounterConsumption(\n                    deviceCounterConsumption(\n                        counterSet1,\n                        map[string]resource.Quantity{\n                            \"c\": resource.MustParse(\"1\"),\n                        },\n                    ),\n                ),\n        ),\n        sliceWithCounterSets(\n            slice2,\n            node1,\n            resourcePool(pool1, 2),\n            driverA,\n            counterSet(\n                counterSet1,\n                map[string]resource.Quantity{\n                    \"c\": resource.MustParse(\"1\"),\n                },\n            ),\n        ),\n    ),\n    node: node(node1, region1),\n    expectResults: []any{\n        allocationResult(\n            localNodeSelector(node1),\n            deviceRequestAllocationResult(\n                req0,\n                driverA,\n                pool1,\n                device1,\n            ).withConsumedCapacity(&fixedShareID, nil),\n        ),\n    },\n},\n```\n\nThe shared test harness replaces generated share IDs with `fixedShareID` before comparing results. The expected `fixedShareID` above therefore does not imply that the new allocation reuses the persisted allocation's actual share ID.\n\nOn commit `16e45f3b5e6a76a1ac741550e3a65980eea783c2`, this case fails with no allocation result and logs:\n\n```text\nInsufficient counters device=\"driver-a/pool-1/device-1\"\nDevice not usable device=\"driver-a/pool-1/device-1\"\n```\n\nIt passes when the counter-check skip also recognizes that device1 already has a persisted shared allocation.\n\nThe failure is reproduced in the incubating allocator, which is selected for this feature combination, and in the experimental allocator, which carries the same predicate. The stable allocator does not support `ConsumableCapacity` and is not affected.\n\n### Anything else we need to know?\n\nThe skip predicate needs to recognize a persisted shared allocation represented by `AllocatedSharedDeviceIDs`, even when the device has no entry in `AggregatedCapacity`.\n\nA narrow fix could add a lookup for the underlying `DeviceID` in the persisted shared-device state while retaining the existing `deviceCapacityInUse` behavior for allocations with consumed capacity and allocations created during the current search.\n\nBecause this check runs in the allocator's per-candidate search path, it may be preferable to precompute a `Set[DeviceID]` from `AllocatedSharedDeviceIDs` when constructing the allocator rather than scanning every shared ID for each candidate.\n\nRegression coverage should retain the existing #134103 cases and add this persisted, capacity-less shared-allocation case.\n\nThis is separate from #140431:\n\n* #140431 addresses reserved state that is not rolled back within one allocation search.\n* This issue concerns persisted shared state reconstructed between scheduling cycles.\n\n### Kubernetes version\n\n```console\nmaster at 16e45f3b5e6a76a1ac741550e3a65980eea783c2\nGo 1.26\n```\n\n### Feature gates\n\n```text\nDRAConsumableCapacity=true\nDRAPartitionableDevices=true\n```\n\nBoth feature gates are Beta and enabled by default starting with Kubernetes 1.36.\n\n### Cloud provider\n\n```text\nN/A \u2014 reproduced as a structured allocator unit test.\n```\n\n### Container runtime\n\n```text\nN/A\n```\n\n/sig node\n/wg device-management",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/allocatortesting/allocator_testing.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/experimental/allocator_experimental.go",
+      "staging/src/k8s.io/dynamic-resource-allocation/structured/internal/incubating/allocator_incubating.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 62,
+      "deletions": 6
+    },
+    "flags": [
+      "issue-linked"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-09",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140405,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140405",
+    "issueNumber": 136786,
+    "mergedAt": "2026-07-14T16:05:35Z",
+    "baseCommit": "1425224d04598ec1863a06998feac6e69eb9b92f",
+    "promptSource": "issue",
+    "promptText": "Use new distroless-iptables v0.9.4 with nft 1.0.6.1\n\n### What happened?\n\nkube-proxy crashes repeatedly, causing the container network to not function.\n```\nE0205 20:24:21.385767       1 proxier.go:1217] \"Failed to list existing sets\" err=\"failed to run nft: signal: segmentation fault (core dumped)\" ipFamily=\"IPv4\"\nE0205 20:24:22.721950       1 proxier.go:1788] \"nftables sync failed\" err=\"signal: segmentation fault (core dumped)\" ipFamily=\"IPv4\"\nI0205 20:24:22.723136       1 proxier.go:1143] \"Sync failed\" ipFamily=\"IPv4\" retryingTime=\"30s\"\nE0205 20:24:23.698591       1 proxier.go:1217] \"Failed to list existing sets\" err=\"failed to run nft: signal: segmentation fault (core dumped)\" ipFamily=\"IPv6\"\nE0205 20:24:24.761438       1 proxier.go:1788] \"nftables sync failed\" err=\"signal: segmentation fault (core dumped)\" ipFamily=\"IPv6\"\nI0205 20:24:24.761928       1 proxier.go:1143] \"Sync failed\" ipFamily=\"IPv6\" retryingTime=\"30s\"\n```\n\n### What did you expect to happen?\n\nkube-proxy should correctly setup nftables rules.\n\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nRun a container in the host namespace with a newer version of nftables (1.1.3+), for example Fedora 43. Add a nft set in the container:\n```\nnft add table test_table\nnft add set test_table test_set '{ type ifname; elements = { \"test\" } }'\n```\n\nThen delete the kube-proxy pod on the host, and example the logs on the new pod.\n\n\n### Anything else we need to know?\n\nkube-proxy in nftables mode crashes repeatedly on hosts where newer versions of nftables (eg 1.1.3) have created sets in the same network namespace.\n\nI found a fix for the crash in newer nftables here (it appears to be related to udata being present on newer nft sets):\nhttps://git.netfilter.org/nftables/commit/?id=be737a1986bfee0ddea4bee7863dca0123a2bcbc\n\nIt's probably a good idea to build kube-proxy with a patched version of nftables to avoid the crash, but not use anything newer than nftables 1.1.1 as it could then potentially break other unpatched nftables in CNIs etc.\n\n\n### Kubernetes version\n\n<details>\n\n```console\nClient Version: v1.34.3\nKustomize Version: v5.7.1\nServer Version: v1.34.3\n```\n\n</details>\n\nAlso crashes on v1.35.0, and probably older versions.\n\n\n### Cloud provider\n\n<details>\nNone: bare metal\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n$ cat /etc/os-release\nNAME=\"Fedora Linux\"\nVERSION=\"43 (Forty Three)\"\nRELEASE_TYPE=stable\n$ uname -a\nLinux fedora 6.18.7-200.fc43.x86_64 #1 SMP PREEMPT_DYNAMIC Fri Jan 23 16:42:34 UTC 2026 x86_64 GNU/Linux\n```\n\n</details>\n\n\n### Install tools\n\n<details>\nkubeadm\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n_No response_\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n_No response_",
+    "groundTruthFiles": [
+      "build/common.sh",
+      "build/dependencies.yaml",
+      "test/utils/image/manifest.go"
+    ],
+    "groundTruthCoreFiles": [
+      "build/common.sh",
+      "build/dependencies.yaml"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 3,
+      "deletions": 3
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-10",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140387,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140387",
+    "issueNumber": 138760,
+    "mergedAt": "2026-07-17T05:14:13Z",
+    "baseCommit": "4a9aa48fb356822f4907730cb47a445405ebf2dc",
+    "promptSource": "issue",
+    "promptText": "Always set UpdatePodResources when a starting container is resized\n\n### What happened?\n\nI have a pod which is in status `OOMKilled`. I want to give the container more memory by doing an in-place container resource resize. Despite the pod having enough memory after the resize, it stays in an OOM crash loop and does not recover.\n\n### What did you expect to happen?\n\nI would have expected that after the resize, the pod recovers and it starts up correctly.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nI'm attaching a standalone application which allows reproducing the bug, please follow the `README` in [memhog.zip](https://github.com/user-attachments/files/27365175/memhog.zip).\n\n### Anything else we need to know?\n\n- I stumbled upon this issue when trying to use in-place updates with the VPA controller. This bug made it fail but the problem is not specific to VPA which is why I'm reporting it here.\n- The problem only occurs if the pod is in the status `OOMKilled` when the resize command is run.\n- The new memory is set correctly in the cgroup of the **container**. You can see that in the logs of the pod.\n- The new memory is **NOT** set correctly in the cgroup of the **pod**. Please check the `README` of the attached example where I show how I checked the cgroup memory on pod level.\n- I have the same problem when using AWS EKS (v1.35), where I initially encountered it. The behaviour is the same as on K3d.\n\n### Kubernetes version\n\n<details>\n\n```console\n$ kubectl version\nClient Version: v1.35.4\nKustomize Version: v5.7.1\nServer Version: v1.35.3-eks-bbe087e\n```\n\n</details>\n\n\n### Cloud provider\n\n<details>\nAWS EKS v1.35\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n$ cat /etc/os-release\nNAME=Bottlerocket\nID=bottlerocket\nVERSION=\"1.56.0 (aws-k8s-1.35)\"\nPRETTY_NAME=\"Bottlerocket OS 1.56.0 (aws-k8s-1.35)\"\nVARIANT_ID=aws-k8s-1.35\nVERSION_ID=1.56.0\nBUILD_ID=36151b8b\nVENDOR_NAME=Bottlerocket\nHOME_URL=\"https://github.com/bottlerocket-os/bottlerocket\"\nSUPPORT_URL=\"https://github.com/bottlerocket-os/bottlerocket/discussions\"\nBUG_REPORT_URL=\"https://github.com/bottlerocket-os/bottlerocket/issues\"\nDOCUMENTATION_URL=\"https://bottlerocket.dev\"\n\n$ uname -a\nLinux ip-10-147-134-143.eu-central-1.compute.internal 6.12.68 #1 SMP Thu Feb 26 20:49:49 UTC 2026 aarch64 GNU/Linux\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "pkg/kubelet/kuberuntime/kuberuntime_container.go",
+      "pkg/kubelet/kuberuntime/kuberuntime_manager.go",
+      "pkg/kubelet/kuberuntime/kuberuntime_manager_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/kubelet/kuberuntime/kuberuntime_container.go",
+      "pkg/kubelet/kuberuntime/kuberuntime_manager.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 286,
+      "deletions": 55
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-11",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140227,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140227",
+    "issueNumber": 140217,
+    "mergedAt": "2026-07-21T09:08:27Z",
+    "baseCommit": "e1ba634d9041534a2c8364bea10eb70ead347a27",
+    "promptSource": "issue",
+    "promptText": "fix: increase local cache size and double check if not found in cache\n\n### What happened?\n\nWhen I submit a Job with a very large number of DRA-enabled Pods (approximately 6,000\u201310,000), I occasionally observe duplicate ResourceClaim creation. As a result, a ResourceClaim that was originally created and bound to Pod A is later replaced by another ResourceClaim, causing the binding to become inconsistent.\n\nAfter investigating the issue, I believe the root cause may be related to eviction of `cache.MutationCache`. \nBecause informer event delivery is independent across different GVKs, there is no ordering guarantee between Pod and ResourceClaim events. As a result, the controller may observe the updated Pod before it observes the corresponding ResourceClaim creation event, even though the ResourceClaim was created earlier on the API server.\n\nConsider the following timeline:\n\n* t1: Pod A (rev0) is dequeued for processing.\n    * ResourceClaim A (rev0) is created for Pod A.\n    * ResourceClaim A is bound to Pod A, and Pod A is patched to rev1.\n    * The newly created ResourceClaim A is saved into MutationCache; its informer Add event has not yet reached the client.\n* t2 - t100: The controller processes more than 100 additional Pods.\n    * More than 100 new ResourceClaims are created.\n    * None of the corresponding informer Add events have been delivered to the client yet.\n    * Since MutationCache has a capacity of 100, the cached entry for ResourceClaim A may already have been evicted.\n* t101: Pod A (rev1) is enqueued again.\n    * The Pod informer has already observed the updated Pod (rev1), but the ResourceClaim informer is still behind.\n    * As a result, claimLister.Get() returns NotFound, causing podNeedsWork() to return true, so the controller proceeds into syncPod().\n* Inside syncPod(), handleClaim() executes:\n    * It first attempts to retrieve ResourceClaim A via claimLister, which still returns NotFound because the Add event has not yet arrived.\n    * It then calls findPodResourceClaim(), which attempts to retrieve the claim from claimCache (the MutationCache).\n    * However, because more than 100 claims have been created since ResourceClaim A, its entry may already have been evicted from MutationCache.\n    * As a result, findPodResourceClaim() also returns NotFound, causing the controller to incorrectly conclude that the claim does not exist and create a second ResourceClaim for the same Pod.\n\nIs this understanding of the race condition correct? If so, it seems that under a sufficiently large burst of Pod creation, the fixed-size MutationCache may no longer guarantee that recently created ResourceClaims remain visible until the informer catches up. maybe we need to do Get() through etcd before creating to cover this scenario.\n\nwe are using kubernetes v1.35.0, but I just reviewed the code, There is no related fix yet. So I suppose that this issues seems still open for the latest master branch.\n\n/kind bug\n/cc @pohly\n\n\n\n### What did you expect to happen?\n\nOnce ResourcesClaim is created and bound to a Pod, there is no other ResourcesClaim should be created again.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nCreate a large amount of pod with a ResourceClaimTemplate, and observe if there is more resourceclaim is created.\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\n<details>\n\n```console\nv1.35.0\n```\n\n</details>\n\n\n### Cloud provider\n\n<details>\nNone\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release\n# paste output here\n$ uname -a\n# paste output here\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "pkg/controller/resourceclaim/controller.go",
+      "pkg/controller/resourceclaim/controller_test.go",
+      "staging/src/k8s.io/client-go/tools/cache/mutation_cache.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/controller/resourceclaim/controller.go",
+      "staging/src/k8s.io/client-go/tools/cache/mutation_cache.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 383,
+      "deletions": 35
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-12",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140448,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140448",
+    "issueNumber": 140393,
+    "mergedAt": "2026-07-22T09:27:54Z",
+    "baseCommit": "37789f8bd101a9d0e2f5426d95139e9d01e2f057",
+    "promptSource": "issue",
+    "promptText": "client-go: prevent unbounded goroutine growth in EventBroadcaster\n\n### What happened?\n\nIn a large cluster under a burst of pending Pods and scheduling failures, kube-scheduler memory, CPU, and goroutine count kept increasing. Monitoring showed scheduler memory continuously rising and peaking at about 30 GiB. The goroutine count also kept growing and peaked at about 3 million. The scheduler eventually appeared unhealthy: scheduling throughput dropped to zero for a period, and monitoring data had gaps during the incident window.\n\nThe most suspicious retained memory was not from scheduler preemption itself, but from the Kubernetes event recording path in client-go:\n\n```\nk8s.io/client-go/tools/events.(*eventBroadcasterImpl).recordToSink\nk8s.io/client-go/tools/events.(*eventBroadcasterImpl).attemptRecording\n```\n\n### pprof analysis\n\nI will share detailed redacted pprof output later. The current pprof summary is below.\n\nA goroutine profile captured from the scheduler showed about 65,977 goroutines in that sample. About 62,465 goroutines were blocked around client-go/tools/events.(*eventBroadcasterImpl).recordToSink while contending on the event cache mutex. Thousands of goroutines were also waiting in client-side rate limiting or writing requests to the apiserver:\n\n```\n~62,465 goroutines: eventBroadcasterImpl.recordToSink / event cache path\n~3,293 goroutines: golang.org/x/time/rate.(*Limiter).Wait\n~6,587 goroutines: net/http2 writeRequest\n```\n\nThe corresponding heap profile showed about 7.08 GiB in-use heap in that sample. This is much lower than the ~30 GiB memory usage observed from monitoring, and I do not yet know why there is such a large gap between the monitored process/container memory and the Go pprof inuse_space value. The largest retained objects visible in the heap profile were from the event recording path and goroutine stacks:\n\n```\nevents.k8s.io/v1.(*Event).DeepCopy                ~2,198 MiB, ~31%\nruntime.malg                                      ~1,431 MiB, ~20%\nfmt.Sprintf                                       ~1,015 MiB, ~14%\nrecordToSink.func1.1 + newEvents + makeEvent       ~650 MiB,  ~9%\n```\n\nRoughly 5.4 GiB (~76%) of the sampled in-use heap appeared to be directly related to the event broadcaster goroutine buildup.\n\nDuring the same window, scheduler logs showed client-side throttling while writing events:\n\n```\nclient-side throttling: 109 occurrences\nPOST event requests:    66\nPATCH event requests:   43\nmain paths:\n  /apis/events.k8s.io/v1/namespaces/<workload-namespace>/events\n  /apis/events.k8s.io/v1/namespaces/kube-system/events\n\nobserved delay:\n  avg: 134.539s\n  p50: 140.211s\n  p95: 280.442s\n  max: 304.833s\n```\n\nThe scheduler was also doing expensive scheduling and preemption work. A CPU profile showed high CPU in these paths:\n\n```\nworkqueue.ParallelizeUntil                         ~52%\npreemption.(*Evaluator).DryRunPreemption           ~39.5%\nframework.(*NodeInfo).SnapshotConcrete             ~28%\nruntime.gcBgMarkWorker / gcDrain                   ~39%\n```\n\nThose paths likely created heavy transient allocation and GC pressure, but the dominant retained heap and goroutine growth in the sampled pprof came from the event broadcaster path.\n\nThe relevant upstream code shape appears to be:\n\n```go\n// [redacted path]\nfunc (recorder *recorderImpl) eventf(...) {\n    event := recorder.makeEvent(...)\n    go func() {\n        defer utilruntime.HandleCrash()\n        recorder.Action(watch.Added, event)\n    }()\n}\n\n// [redacted path]\nfunc (e *eventBroadcasterImpl) recordToSink(ctx context.Context, event *eventsv1.Event, clock clock.Clock) {\n    eventCopy := event.DeepCopy()\n    go func() {\n        evToRecord := func() *eventsv1.Event {\n            e.mu.Lock()\n            defer e.mu.Unlock()\n            eventKey := getKey(eventCopy)\n            isomorphicEvent, isIsomorphic := e.eventCache[eventKey]\n            if isIsomorphic {\n                if isomorphicEvent.Series != nil {\n                    isomorphicEvent.Series.Count++\n                    isomorphicEvent.Series.LastObservedTime = metav1.MicroTime{Time: clock.Now()}\n                    return nil\n                }\n                isomorphicEvent.Series = &eventsv1.EventSeries{Count: 2, LastObservedTime: metav1.MicroTime{Time: clock.Now()}}\n                return isomorphicEvent.DeepCopy()\n            }\n            e.eventCache[eventKey] = eventCopy\n            return eventCopy.DeepCopy()\n        }()\n        if evToRecord != nil {\n            e.attemptRecording(ctx, evToRecord)\n        }\n    }()\n}\n```\n\nWhen FailedScheduling or related events are generated much faster than the event sink can create/patch events, this design seems able to accumulate one goroutine per event. If writes are slow or client-side throttled, those goroutines can live for a long time in attemptRecording, while Event.DeepCopy objects and goroutine stacks retain a large amount of memory.\n\n### What did you expect to happen?\n\nEvent recording should not be able to create unbounded goroutine and heap growth inside kube-scheduler when the apiserver event sink is slow or client-side throttled.\n\nExpected behavior would be one of the following, or something equivalent:\n\n```\n- bounded concurrency for event sink writes\n- bounded queue length with explicit drop/coalescing behavior\n- stronger aggregation before spawning long-lived goroutines\n- separate backpressure protection so event recording cannot make scheduler memory unbounded\n```\n\nScheduling failures may produce many events, but event delivery should degrade in a bounded way instead of risking scheduler instability.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nWe do not yet have a small deterministic reproducer. The issue has been observed in multiple Kubernetes versions, including vendor builds based on upstream v1.28.15 and v1.34.1.\n\nThe clusters where this happened were not extremely large. A representative cluster size was roughly:\n\ntext\nNodes:        ~100\nPods:         ~5,000 total\nPending Pods: ~3,000\n\nWhen the issue happened, the common signals were:\n\n```\n- kube-scheduler Patch Pods QPS was relatively high, roughly around 100\n- scheduler backoff queue had significant backlog, usually >1,000\n- scheduler unschedulable QPS was high, roughly around 100\n- pending Pods and scheduling failures stayed elevated for a sustained period\n```\n\nI tried to reproduce this locally with stress tests, but have not yet reproduced the continuous goroutine and memory growth.\n\nOne stress setup used for exploration was:\n\n```\nKubernetes: vendor build based on upstream v1.34.x\nNodes:      500\nPods:       20k total\nPending:    10k pending Pods\nPriority:   10k high-priority Pods and 10k low-priority Pods\nScheduler:  client qps/burst around 60/110\nScenario:   periodically scale workloads up/down to create frequent Pod create/delete activity and scheduling failures/preemption attempts\nResult:     scheduler periodically updated events, but goroutine and memory did not keep growing continuously\n```\n\nThe suspected trigger is a sustained high rate of FailedScheduling or similar scheduler events while event create/patch requests are throttled or slow. Artificially lowering scheduler client QPS/burst, slowing event writes, keeping a large scheduler backoff queue, or creating many distinct unschedulable Pods may make the issue easier to reproduce.\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\n<details>\n\n```console\n$ kubectl version\n# v1.28.15 and v1.34.1\n```\n\n</details>\n\n\n### Cloud provider\n\n<details>\n\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release\n# paste output here\n$ uname -a\n# paste output here\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/client-go/tools/events/event_broadcaster.go",
+      "staging/src/k8s.io/client-go/tools/events/event_recorder.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/client-go/tools/events/event_broadcaster.go",
+      "staging/src/k8s.io/client-go/tools/events/event_recorder.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 133,
+      "deletions": 53
+    },
+    "flags": [
+      "issue-linked"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-13",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 139876,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/139876",
+    "issueNumber": 139772,
+    "mergedAt": "2026-07-23T07:59:57Z",
+    "baseCommit": "6eb90d5a6ff31654c3304f4ffc59661f0da28aca",
+    "promptSource": "issue",
+    "promptText": "apiserver/pod: preserve DRA status fields when old clients clear them via pods/status\n\n### What happened?\n\nK8s 1.36.0 + KubeVirt + two DRA drivers\n\nI have a KubeVirt (kubevirt-launcher) Pod, that was being prepared with a GPU DRA device and a NIC DRA device in one `ResourceClaim`. NIC failed preparation due to misconfiguration, and I issues typical `kubectl delete -f <vmi.yaml>` file to delete the Pod. As a result, the Pod got stuck in Terminating phase, and kubelet logs show repeated error: \n```log\nJun 16 06:45:16 [redacted host name] kubelet[4419]: E0616 06:45:16.697328    4419 pod_workers.go:1324] \"Error syncing pod, skipping\" err=\"unprepare dynamic resources: pod \\\"default/virt-launcher-vmi-dra-pgpu-nic-8m27v\\\": ResourceClaim not created yet\" pod=\"default/virt-launcher-vmi-dra-pgpu-nic-8m27v\" podUID=\"b5e97be2-3bbc-4805-8ac2-ae30e53e86a1\"\n```\n\nNo feature gates are enabled in Kubelet or control-plane manifests.\n\n\n\n### What did you expect to happen?\n\nI expected the not-started Pod to be deleted gracefully.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\ndeploy a KubeVirt VMI with a ResourceClaim that has two requests - one for of which should fail preparation. I used Intel GPU DRA driver and dra-driver-sriov, the latter failed NIC preparation due to misconfiguration\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\n<details>\n\n```console\n$ kubectl version\nClient Version: v1.36.0\nKustomize Version: v5.8.1\nServer Version: v1.36.0\n```\nKubelet version: 1.36.0\n</details>\n\n\n### Cloud provider\n\n<details>\nN/A, self-hosted.\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release \nPRETTY_NAME=\"Ubuntu 24.04.4 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nVERSION=\"24.04.4 LTS (Noble Numbat)\"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=noble\nLOGO=ubuntu-logo\n\n$ uname -a\nLinux jf53bmgmaster01.deacluster.intel.com 6.8.0-117-generic #117-Ubuntu SMP PREEMPT_DYNAMIC Tue May  5 19:26:24 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\nKubeVirt v1.9.0 main branch build\ndra-driver-sriov\nintel-gpu-resource-driver\ncalico CNI\n</details>",
+    "groundTruthFiles": [
+      "pkg/registry/core/pod/strategy.go",
+      "pkg/registry/core/pod/strategy_test.go",
+      "pkg/scheduler/framework/plugins/dynamicresources/nodeallocatabledynamicresources.go",
+      "pkg/scheduler/framework/plugins/dynamicresources/nodeallocatabledynamicresources_test.go",
+      "test/integration/auth/node_test.go",
+      "test/integration/pods/pods_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/registry/core/pod/strategy.go",
+      "pkg/scheduler/framework/plugins/dynamicresources/nodeallocatabledynamicresources.go"
+    ],
+    "diffStat": {
+      "files": 6,
+      "additions": 322,
+      "deletions": 6
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-14",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 139918,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/139918",
+    "issueNumber": 139917,
+    "mergedAt": "2026-06-25T14:54:21Z",
+    "baseCommit": "c3e99b8327622a685aefd6ecde05b12c71c78896",
+    "promptSource": "issue",
+    "promptText": "CronJob controller: processNextWorkItem does not call queue.Forget on the (nil, nil) sync path, leaving stale rate-limiter backoff count\n\n/sig apps\n\n**Description**\n\nIn `[redacted path]#processNextWorkItem` only resets the workqueue rate limiter (queue.Forget) inside the requeueAfter != nil branch. When sync() returns (nil, nil) \u2014 no error and no requeue \u2014 none of the switch branches run, so Forget is never called:\n\n```\nrequeueAfter, err := jm.sync(ctx, key)\nswitch {\ncase err != nil:\n    utilruntime.HandleError(...)\n    jm.queue.AddRateLimited(key)\ncase requeueAfter != nil:\n    jm.queue.Forget(key)\n    jm.queue.AddAfter(key, *requeueAfter)\n// err == nil && requeueAfter == nil: nothing runs, Forget is not called\n}\n\nreturn true\n\n```\n\nSome paths/conditions when nil, nil are returned are such as below:\n- CronJob not found / already deleted (returned directly by sync)\n- CronJob being deleted (DeletionTimestamp != nil)\n- CronJob suspended (spec.suspend == true)\n- invalid spec.timeZone\n- unparseable or invalid spec.schedule\n\n\n**Issue**\nI took one example flow and say : \nTake a suspended CronJob: on any given sync it may or may not need a status write, and that write may or may not succeed.( in `[redacted path]#syncCronJob` )\n- Status write fails \u2192 sync returns (nil, err) \u2192 processNextWorkItem takes the err != nil branch \u2192 AddRateLimited increments the failure count.\n- Status write succeeds \u2192 sync returns (nil, nil) \u2192 no branch runs \u2192 the count is left unchanged.\n\nSo the same path that can drive the counter up (when its status write errors) never brings it back down (when its status write succeeds).\n\n\n**What happens if this isn't fixed**\n\nI would be honest, i dont want to oversell this and the severity/impact might be on the lower side but there is definitely an impact.\n\nConsider a CronJob that accumulated some failures during an API incident and is then suspended . Because the suspended sync returns (nil, nil), the stale failure count is retained. When the CronJob is later resumed and its first reconcile hits a transient error, AddRateLimited computes the backoff from the stale count rather than from a clean baseline.\nAlso - since queue keys by namespace/name, a later CronJob recreated with the same name inherits the previous object's stale backoff.\n\n**Potential Fix**\nIts just a simple one liner.\nhttps://github.com/kubernetes/kubernetes/pull/139918\n\n**How was this uncovered**\n\nIn the sprit of full transparency :\n\nI found this while building my own open source case study [tool](https://github.com/somak2kai/beats) on golang structural fingerprints and potential outliers and I used Kubernetes (among many others oss repos) as test subjects.  \nprocessNextWorkItem in cronjob_controllerv2 was marked as a potential outlier compared to its cousins  such as the below ( and all of the below follow similar pattern of .forget on queue)\n[redacted path]#processNextWorkItem\nprocessNextWorkItem\trootcacertpublisher\t[redacted path]#processNextWorkItem\n[redacted path]#processNextWorkItem\n[redacted path]#processNextWorkItem\n\nThe goal of the tool was not to find issues , but was to perform a case study. This particular issue stood out , hence raising it. No personal agenda behind this \ud83d\ude4f",
+    "groundTruthFiles": [
+      "pkg/controller/cronjob/cronjob_controllerv2.go",
+      "pkg/controller/cronjob/cronjob_controllerv2_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/controller/cronjob/cronjob_controllerv2.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 51,
+      "deletions": 0
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-15",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 139698,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/139698",
+    "issueNumber": 139653,
+    "mergedAt": "2026-06-25T16:46:21Z",
+    "baseCommit": "598b6091f6f4f214ab10c84c370e2b1ba51f4015",
+    "promptSource": "issue",
+    "promptText": "Reject a zero step in ResourceSlice validRange\n\n### What happened?\n\nDRA `ResourceSlice` validation can panic with `runtime error: integer divide by zero` when `DRAConsumableCapacity` is enabled and a capacity request policy contains `validRange.step: 0`.\n\nThe panic happens in `[redacted path]` because `validateRequestPolicyRangeStep` computes a modulo with `step.Value()` without first rejecting a zero step value:\n\n```go\nfunc validateRequestPolicyRangeStep(value, min, step apiresource.Quantity, fldPath *field.Path) field.ErrorList {\n    var allErrs field.ErrorList\n    stepVal := step.Value()\n    minVal := min.Value()\n    val := value.Value()\n    added := (val - minVal)\n    if added%stepVal != 0 {\n        allErrs = append(allErrs, field.Invalid(fldPath, value.String(), fmt.Sprintf(\"value is not a multiple of a given step (%s) from (%s)\", step.String(), min.String())))\n    }\n    return allErrs\n}\n```\n\nWhen `step` is the zero quantity, `stepVal == 0`, so `added % stepVal` panics.\n\n### What did you expect to happen?\n\nValidation should reject zero or non-positive `validRange.step` values with a normal field validation error. It should not panic.\n\nExpected behavior:\n\n- `validRange.step: 0` returns a validation error such as `step must be greater than 0`.\n- ResourceSlice create/update validation remains fail-closed and does not panic.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nThis is reproducible with a local focused Go test. The minimal shape is a `ResourceSlice` device with `AllowMultipleAllocations: true`, capacity, and a request policy whose `validRange.step` is zero while `DRAConsumableCapacity` is enabled.\n\nExample test outline:\n\n```go\nfunc TestResourceSliceZeroStepPanics(t *testing.T) {\n    defer featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.DRAConsumableCapacity, true)()\n\n    zero := resource.MustParse(\"0\")\n    oneGi := resource.MustParse(\"1Gi\")\n\n    slice := &resourceapi.ResourceSlice{\n        ObjectMeta: metav1.ObjectMeta{Name: \"test-driver-node\"},\n        Spec: resourceapi.ResourceSliceSpec{\n            Driver: \"test.example.com\",\n            Pool: resourceapi.ResourcePool{\n                Name: \"pool\",\n                ResourceSliceCount: 1,\n            },\n            Devices: []resourceapi.Device{\n                {\n                    Name: \"dev0\",\n                    Basic: &resourceapi.BasicDevice{\n                        AllowMultipleAllocations: ptr.To(true),\n                        Capacity: map[resourceapi.QualifiedName]resourceapi.DeviceCapacity{\n                            \"example.com/memory\": {\n                                Value: oneGi,\n                                RequestPolicy: &resourceapi.CapacityRequestPolicy{\n                                    Default: zero,\n                                    ValidRange: &resourceapi.CapacityRequestPolicyRange{\n                                        Min:  &zero,\n                                        Max:  &oneGi,\n                                        Step: &zero,\n                                    },\n                                },\n                            },\n                        },\n                    },\n                },\n            },\n        },\n    }\n\n    validation.ValidateResourceSlice(slice)\n}\n```\n\nObserved local output from the focused test:\n\n```text\n=== RUN   TestAuditCurrentDRAZeroStepFullResourceSliceValidationPanics\n    feature_gate.go:170: Updated featureGates={\"DRAConsumableCapacity\":true}\n    zz_audit_dra_zero_step_current_test.go:45: observed panic: runtime error: integer divide by zero\n--- PASS: TestAuditCurrentDRAZeroStepFullResourceSliceValidationPanics (0.00s)\nPASS\nok  \tk8s.io/kubernetes/pkg/apis/resource/validation\t0.883s\n```\n\nI also verified the REST strategy path reaches validation after `PrepareForCreate` when the feature gate is enabled, and that when `DRAConsumableCapacity` is disabled the relevant fields are dropped before validation.\n\n### Anything else we need to know?\n\nThe issue is validation robustness for DRA consumable capacity request policies.\n\nThe fix should reject zero/non-positive steps before calling `validateRequestPolicyRangeStep`. It may also be worth adding regression coverage for create/update validation paths in `pkg/registry/resource/resourceslice`.\n\nSuggested fix shape:\n\n```go\nif valueRange.Step != nil {\n    if valueRange.Step.Sign() <= 0 {\n        allErrs = append(allErrs, field.Invalid(fldPath.Child(\"step\"), valueRange.Step.String(), \"must be greater than zero\"))\n    } else {\n        // existing validateRequestPolicyRangeStep calls\n    }\n}\n```\n\n### Kubernetes version\n\nTested against source commit:\n\n```text\ne053c5791411061a62f0664b42042f29f4ca0da3\n```\n\n`go.mod` / `go.work` declare Go 1.26.0.\n\n### Cloud provider\n\nNot applicable. Local source-level/unit-test reproduction only.\n\n### OS version\n\nLocal reproduction environment:\n\n```text\nDarwin arm64\ngo version go1.26.4 darwin/arm64\n```\n\n### Install tools\n\nNot applicable. Local `go test` reproduction only.\n\n### Container runtime (CRI) and version (if applicable)\n\nNot applicable.\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\nDRA / ResourceSlice validation path. No external plugin is required for the local reproduction.",
+    "groundTruthFiles": [
+      "pkg/apis/resource/validation/validation.go",
+      "pkg/apis/resource/validation/validation_resourceslice_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/apis/resource/validation/validation.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 62,
+      "deletions": 8
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-16",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 139850,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/139850",
+    "issueNumber": 139823,
+    "mergedAt": "2026-06-25T17:48:21Z",
+    "baseCommit": "da63bae2fba2b0ecc84859698c44b85b51d65daa",
+    "promptSource": "issue",
+    "promptText": "kubelet startPodSync: reuse the previous context to fix memory leak regression\n\n### What happened?\n\nOn a single-node cluster of `1.36.0-do.1` with 8-day uptime, `kubelet` process memory grows holding almost a million cancelable contexts:\n\n```\nFile: kubelet\nBuild ID: 5641c13549f2cbf23808dc5e3e920b0b6192b07d\nType: inuse_objects\nTime: 2026-06-17 11:47:24 EDT\nShowing nodes accounting for 1369047, 97.00% of 1411414 total\nDropped 253 nodes (cum <= 7057)\n      flat  flat%   sum%        cum   cum%\n    642456 45.52% 45.52%     918672 65.09%  context.(*cancelCtx).propagateCancel\n    380137 26.93% 72.45%     380195 26.94%  context.withCancel (inline)\n    276216 19.57% 92.02%     276216 19.57%  context.(*cancelCtx).Done\n     10923  0.77% 92.80%      10923  0.77%  container/list.(*List).insertValue (inline)\n     10923  0.77% 93.57%      10923  0.77%  container/list.New (inline)\n     10923  0.77% 94.34%      10923  0.77%  golang.org/x/net/http2.(*clientConnReadLoop).handleResponse\n     10923  0.77% 95.12%      10923  0.77%  [redacted path]onsumeStringValueValidateUTF8\n     10923  0.77% 95.89%      10923  0.77%  k8s.io/api/core/v1.(*VolumeMount).Unmarshal\n     10923  0.77% 96.67%      10923  0.77%  os.(*File).readdir\n      4681  0.33% 97.00%      16833  1.19%  k8s.io/apimachinery/pkg/watch.(*StreamWatcher).receive\n        19 0.0013% 97.00%      21865  1.55%  k8s.io/utils/internal/third_party/forked/golang/golang-lru.(*Cache).Add\n         0     0% 97.00%      10923  0.77%  container/list.(*List).PushFront (inline)\n         0     0% 97.00%     380195 26.94%  context.WithCancel\n         0     0% 97.00%     918614 65.08%  context.WithDeadline (inline)\n         0     0% 97.00%     918614 65.08%  context.WithDeadlineCause\n         0     0% 97.00%     918614 65.08%  context.WithTimeout\n...\n         0     0% 97.00%     918206 65.06%  k8s.io/apimachinery/pkg/util/wait.PollUntilContextTimeout\n...         0     0% 97.00%     918215 65.06%  k8s.io/kubernetes/pkg/kubelet.(*Kubelet).SyncPod\n...\n         0     0% 97.00%      22742  1.61%  k8s.io/kubernetes/pkg/kubelet.(*Kubelet).syncLoopIteration\n         0     0% 97.00%    1309333 92.77%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).UpdatePod.func1\n         0     0% 97.00%    1309333 92.77%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).podWorkerLoop\n         0     0% 97.00%     929138 65.83%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).podWorkerLoop.func1 (inline)\n         0     0% 97.00%     380195 26.94%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).startPodSync\n...\n         0     0% 97.00%     907283 64.28%  k8s.io/kubernetes/pkg/kubelet/volumemanager.(*volumeManager).WaitForAttachAndMount         \n```\n\n```\nFile: kubelet\nBuild ID: 5641c13549f2cbf23808dc5e3e920b0b6192b07d\nType: inuse_space\nTime: 2026-06-17 11:47:24 EDT\nShowing nodes accounting for 154.01MB, 91.48% of 168.36MB total\nDropped 191 nodes (cum <= 0.84MB)\n      flat  flat%   sum%        cum   cum%\n   86.33MB 51.28% 51.28%   115.83MB 68.80%  context.(*cancelCtx).propagateCancel\n   29.50MB 17.52% 68.80%    29.50MB 17.52%  context.(*cancelCtx).Done\n      29MB 17.23% 86.03%    30.54MB 18.14%  context.withCancel (inline)\n    1.66MB  0.99% 87.02%     1.66MB  0.99%  google.golang.org/grpc/mem.(*sizedBufferPool).Get\n    1.50MB  0.89% 87.91%     2.50MB  1.49%  github.com/google/cadvisor/container/libcontainer.newContainerStats\n       1MB  0.59% 88.50%        1MB  0.59%  reflect.unsafe_New\n       1MB  0.59% 89.10%        1MB  0.59%  github.com/google/cadvisor/container/libcontainer.diskStatsCopy\n       1MB  0.59% 89.69%        1MB  0.59%  k8s.io/apimachinery/pkg/util/sets.Set[go.shape.string].Insert (inline)\n       1MB  0.59% 90.28%        1MB  0.59%  internal/bytealg.MakeNoZero\n...\n         0     0% 91.48%    30.54MB 18.14%  context.WithCancel\n         0     0% 91.48%   114.29MB 67.89%  context.WithDeadline (inline)\n         0     0% 91.48%   114.29MB 67.89%  context.WithDeadlineCause\n         0     0% 91.48%   114.29MB 67.89%  context.WithTimeout\n...\n         0     0% 91.48%   103.52MB 61.49%  k8s.io/apimachinery/pkg/util/wait.PollUntilContextTimeout\n...\n         0     0% 91.48%   104.04MB 61.80%  k8s.io/kubernetes/pkg/kubelet.(*Kubelet).SyncPod\n...\n         0     0% 91.48%   135.08MB 80.24%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).UpdatePod.func1\n         0     0% 91.48%   135.08MB 80.24%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).podWorkerLoop\n         0     0% 91.48%   104.54MB 62.10%  k8s.io/kubernetes/pkg/kubelet.(*podWorkers).podWorkerLoop.func1 (inline)\n...\n         0     0% 91.48%   103.02MB 61.19%  k8s.io/kubernetes/pkg/kubelet/volumemanager.(*volumeManager).WaitForAttachAndMount\n```\n\n`startPodSync` creates a context and stores `status.cancelFn`:\n\nhttps://[redacted path]#L1155\n\nThis can overwrite the previous cancelFn without cancelling it, leaking the context.\n\nThere doesn't appear to be anything that calls the `cancelFn` in the normal `SyncPod` success case.\n\nPer [context docs](https://pkg.go.dev/context):\n\n> Failing to call the CancelFunc leaks the child and its children until the parent is canceled.\n\n### What did you expect to happen?\n\nStable memory usage\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\n```shell\nkubectl get --raw \"/api/v1/nodes/${NODE}/proxy/debug/pprof/heap?debug=0\" > \"kubelet_pprof_heap.pb.gz\"\ngo tool pprof -top -sample_index=inuse_space kubelet_pprof_heap.pb.gz\ngo tool pprof -top -sample_index=inuse_objects kubelet_pprof_heap.pb.gz\n```\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\n<details>\n```console\n$ kubectl version\nClient Version: v1.36.0\n\nserver.go:545] \"Kubelet version\" kubeletVersion=\"v1.36.0\"\n```\n</details>\n\n\n### Cloud provider\n\n<details>\nDigitalOcean DOKS `1.36.0-do.1`\n</details>\n\n\n### OS version\n\n_No response_\n\n### Install tools\n\n_No response_\n\n### Container runtime (CRI) and version (if applicable)\n\n_No response_\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n_No response_",
+    "groundTruthFiles": [
+      "pkg/kubelet/pod_workers.go",
+      "pkg/kubelet/pod_workers_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/kubelet/pod_workers.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 16,
+      "deletions": 1
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-17",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 139791,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/139791",
+    "issueNumber": 139283,
+    "mergedAt": "2026-06-26T18:20:31Z",
+    "baseCommit": "d94f14c30319e071b144da7a46ce1b48cc52a1c5",
+    "promptSource": "issue",
+    "promptText": "probe: clarify error for unresolved named probe ports\n\n### What happened?\n\nFor HTTP/TCP liveness/readiness/startup probes, port can be `intstr.IntOrString`.\n\nIn [ResolveContainerPort](https://[redacted path]#L27) does:\n- try `findPortByName` for `intstr.String`\n- if not found, fallback to `strconv.Atoi(param.StrVal)`\n\nWhen probe uses a named port and name is wrong/missing (for example `controller`), kubelet emits:\n```\nLiveness probe errored and resulted in unknown state: strconv.Atoi: parsing \"controller\": invalid syntax\n```\nThen prober returns `probe.Unknown` in [runProbe](https://[redacted path]#L165).\n\nWhy this is problematic:\n- Real reason (`port <name> not found`) is hidden by `strconv.Atoi` parse error.\n- Behavior is inconsistent with numeric-port probes:\n  - `int` port with unreachable endpoint -> regular probe failure path.\n  - bad named port -> repeated `Unknown` events, not failure semantics.\n- API validation for port names ([IsValidPortName](https://[redacted path]#L332)) requires at least one letter, so pure numeric strings are not valid named ports anyway; `Atoi` fallback in string branch is effectively misleading.\n\n### What did you expect to happen?\n\nIf probe port is `intstr.String` and named port is not found:\n- return explicit error like `port \"<name>\" not found` (no `Atoi` parse noise),\n- and consider handling this case as probe `Failure` instead of `Unknown` to match practical liveness behavior.\n\nSuggested direction:\n1. Remove `Atoi` fallback from string branch in `ResolveContainerPort`.\n2. Optionally add typed `ErrPortNotFound` and map it to `Failure` in prober.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\n```yaml\napiVersion: v1\nkind: Pod\nmetadata:\n  name: probe-named-port-typo\nspec:\n  restartPolicy: Always\n  containers:\n  - name: pause\n    image: registry.k8s.io/pause:latest\n    ports:\n    - name: metrics\n      containerPort: 8080\n    livenessProbe:\n      httpGet:\n        path: /healthz\n        port: metrcis # typo: should be \"metrics\"\n      initialDelaySeconds: 1\n      periodSeconds: 2\n      timeoutSeconds: 1\n      failureThreshold: 1\n```\n\n```bash\n\u276f k describe pod probe-named-port-typo\n...\nWarning  Unhealthy        48s (x25 over 96s)  kubelet            spec.containers{pause}: Liveness probe errored and resulted in unknown state: strconv.Atoi: parsing \"metrcis\": invalid syntax\n```\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\n<details>\n\n```console\n$ kubectl version\n# paste output here\n```\n\n</details>\n\n\n### Cloud provider\n\n<details>\n\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release\n# paste output here\n$ uname -a\n# paste output here\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "pkg/kubelet/lifecycle/handlers_test.go",
+      "pkg/kubelet/prober/prober_test.go",
+      "pkg/probe/util.go",
+      "pkg/probe/util_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/probe/util.go"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 31,
+      "deletions": 22
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-18",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140089,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140089",
+    "issueNumber": 140087,
+    "mergedAt": "2026-06-30T22:22:16Z",
+    "baseCommit": "a0b6070d29d7408c37ea09c8dbb46c91cb9e7c65",
+    "promptSource": "issue",
+    "promptText": "DRA: Record node selector for shared pending allocations\n\n### What happened?\n\nWhen two pods in a PodGroup share a ResourceClaim, the dra scheduler plugin reuses the in-memory `pendingAllocation` created during the `Reserve` phase of the first pod (`pod0`).\nHowever, during `PreFilter` when reusing `pendingAllocation`\nhttps://[redacted path]#L524-L530, `s.informationsForClaim[index].availableOnNodes` is never set. As a result, during the `Filter` phase https://[redacted path]#L763, `availableOnNodes` evaluates to `nil`, skipping node selector validation for subsequent pods (`pod1`).\nThis allows `pod1` to be successfully scheduled onto a node (`worker-1`) even if the allocated device physically resides on a different node (`worker-0`).\n\n### What did you expect to happen?\n\nPods sharing a pending allocation in a PodGroup should respect the allocation's node selector and fail `Filter` if targeted at an incompatible node.\n\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nIntegration test below can pass.\n```golang\nfunc testPodGroupPendingAllocationBypass(tCtx ktesting.TContext) {\n\ttCtx.Parallel()\n\n\tnamespace := createTestNamespace(tCtx, nil)\n\tstartScheduler(tCtx)\n\n\tclass, driverName := createTestClass(tCtx, namespace)\n\n\tslice0 := st.MakeResourceSlice(\"worker-0\", driverName).Devices(\"device-0\")\n\tcreateSlice(tCtx, slice0.Obj())\n\n\tclaimObj := createClaim(tCtx, namespace, \"\", class, claim)\n\n\tpodGroupName := \"podgroup-bypass\"\n\tpodGroup := &schedulingapi.PodGroup{\n\t\tObjectMeta: metav1.ObjectMeta{\n\t\t\tName: podGroupName,\n\t\t},\n\t\tSpec: schedulingapi.PodGroupSpec{\n\t\t\tSchedulingPolicy: schedulingapi.PodGroupSchedulingPolicy{\n\t\t\t\tGang: &schedulingapi.GangSchedulingPolicy{\n\t\t\t\t\tMinCount: 2,\n\t\t\t\t},\n\t\t\t},\n\t\t\tResourceClaims: []schedulingapi.PodGroupResourceClaim{\n\t\t\t\t{\n\t\t\t\t\tName:              claimObj.Name,\n\t\t\t\t\tResourceClaimName: &claimObj.Name,\n\t\t\t\t},\n\t\t\t},\n\t\t},\n\t}\n\tpodGroup, err := tCtx.Client().SchedulingV1alpha3().PodGroups(namespace).Create(tCtx, podGroup, metav1.CreateOptions{})\n\ttCtx.ExpectNoError(err, \"create PodGroup\")\n\n\tschedGroup := &v1.PodSchedulingGroup{\n\t\tPodGroupName: &podGroup.Name,\n\t}\n\n\tpod0 := podWithClaimName.DeepCopy()\n\tpod0.Spec.SchedulingGroup = schedGroup\n\tpod0.Spec.NodeSelector = map[string]string{\"kubernetes.io/hostname\": \"worker-0\"}\n\tp0 := createPod(tCtx, namespace, \"-0\", pod0, claimObj)\n\n\tpod1 := podWithClaimName.DeepCopy()\n\tpod1.Spec.SchedulingGroup = schedGroup\n\tpod1.Spec.NodeSelector = map[string]string{\"kubernetes.io/hostname\": \"worker-1\"}\n\tp1 := createPod(tCtx, namespace, \"-1\", pod1, claimObj)\n\t\n\twaitForClaimAllocatedToDevice(tCtx, namespace, claimObj.Name, schedulingTimeout)\n\twaitForPodScheduled(tCtx, namespace, p0.Name)\n\twaitForPodScheduled(tCtx, namespace, p1.Name)\n}\n```\n\n### Anything else we need to know?\n\n_No response_\n\n### Kubernetes version\n\nHead of the master branch\n\n\n### Cloud provider\n\n<details>\n\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n# On Linux:\n$ cat /etc/os-release\n# paste output here\n$ uname -a\n# paste output here\n\n# On Windows:\nC:\\> wmic os get Caption, Version, BuildNumber, OSArchitecture\n# paste output here\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "pkg/scheduler/framework/plugins/dynamicresources/dynamicresources.go",
+      "test/integration/dra/pod_group.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/scheduler/framework/plugins/dynamicresources/dynamicresources.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 51,
+      "deletions": 0
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-19",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140054,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140054",
+    "issueNumber": 139554,
+    "mergedAt": "2026-07-06T13:32:29Z",
+    "baseCommit": "5e01089599606a2253f2c28598ec45b74794188a",
+    "promptSource": "issue",
+    "promptText": "flake(scheduler): reactivate preemptor after in-memory preemption\n\n### Which jobs are flaking?\n\nhttps://prow.k8s.io/job-history/gs/kubernetes-ci-logs/logs/ci-kubernetes-integration-arm64-master\nhttps://prow.k8s.io/job-history/gs/kubernetes-ci-logs/logs/ci-kubernetes-integration-race-master\nhttps://prow.k8s.io/job-history/gs/kubernetes-ci-logs/logs/ci-kubernetes-integration-master\nhttps://prow.k8s.io/job-history/gs/kubernetes-ci-logs/logs/ci-kubernetes-integration-ppc64le-master\n\n\n### Which tests are flaking?\n\n `k8s.io/kubernetes/test/integration/scheduler: preemption - TestPreemptionRespectsWaitingPod and TestPreemptionRespectsBindingPod`\n\n### Since when has it been flaking?\n\nTriage tool shows the earliest failures on [2058925474154811392 5/25/2026, 8:29:49 PM](https://prow.k8s.io/view/gs/kubernetes-ci-logs/logs/ci-kubernetes-integration-race-master/2058925474154811392) as per [Link](https://[redacted path]tml?text=TestPreemptionRespects&test=k8s.io%2Fkubernetes%2Ftest%2Fintegration%2Fscheduler%20preemption&xjob=s3)\n\n### Testgrid link\n\nhttps://testgrid.k8s.io/sig-release-master-blocking#integration-arm64-master\nhttps://testgrid.k8s.io/sig-testing-canaries#integration-race-master \nhttps://testgrid.k8s.io/ibm-ppc64le-periodics#ci-kubernetes-integration-ppc64le-master\n\n### Reason for failure (if possible)\n\n```\n{Failed  === RUN   TestPreemptionRespectsWaitingPod\n    [redacted path]:1718: Creating victim pod\n    [redacted path]:1724: Waiting for victim to reach WaitOnPermit\n    [redacted path]:1727: Victim reached WaitOnPermit\n    [redacted path]:1741: Creating preemptor pod\n    [redacted path]:1753: Waiting for preemptor to be scheduled\n    [redacted path]:1774: Failed waiting for preemptor validation: context deadline exceeded\n    test_server.go:270: Skipping metrics scrape because context is already canceled: context canceled\n--- FAIL: TestPreemptionRespectsWaitingPod (20.33s)\n}\n```\n\n\n### Anything else we need to know?\n\nWe were able to reproduce this flake locally using stress tool.\nSteps to reproduce:\n\n1. Install stress tool (# go install golang.org/x/tools/cmd/stress@latest).\n2. Clone the k8s repo (git clone https://github.com/kubernetes/kubernetes.git).\n3. cd kubernetes\n4. hack/install-etcd.sh\n5. export the output from above command (For example, export PATH=\"${PATH}:/root/kubernetes/third_party/etcd\")\n6. etcd &\n5. go test ./test/integration/scheduler/preemption/ -c -count=1\n6. /root/go/bin/stress ./preemption.test -test.run TestPreemptionRespectsWaitingPod\n\n```\n[root@cluster-node1 kubernetes]# uname -a\nLinux cluster-node1 5.14.0-691.el9.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Apr 6 16:34:53 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n[root@cluster-node1 kubernetes]# go test ./test/integration/scheduler/preemption/ -c -count=1\n[root@cluster-node1 kubernetes]# /root/go/bin/stress ./preemption.test -test.run TestPreemptionRespectsWaitingPod\n5s: 0 runs so far, 0 failures, 8 active\n10s: 0 runs so far, 0 failures, 8 active\n15s: 8 runs so far, 0 failures, 8 active\n20s: 8 runs so far, 0 failures, 8 active\n25s: 13 runs so far, 0 failures, 8 active\n30s: 15 runs so far, 0 failures, 8 active\n35s: 20 runs so far, 0 failures, 8 active/tmp/go-stress-20260601T231918-2309731578\nI0601 23:19:32.547373 1231584 etcd.go:66] etcd already running at http://127.0.0.1:2379/\nW0601 23:19:32.705165 1231584 registry.go:342] setting componentGlobalsRegistry in SetFallback. We recommend calling componentGlobalsRegistry.Set() right after parsing flags to avoid using feature gates before their final values are set by the flags.\nI0601 23:19:33.065088 1231584 serving.go:405] Generated self-signed cert (/[redacted path]rt, /tmp/test-integration-TestPreemptionRespectsWaitingPod3673646065/apiserver.key)\nI0601 23:19:33.065124 1231584 options.go:261] external host was not specified, using 9.30.248.180\nI0601 23:19:33.454539 1231584 shared_informer.go:381] \"Waiting for caches to sync\" controller=\"node_authorizer\"\nE0601 23:19:33.454940 1231584 options.go:205] The manifest file is empty, ignoring.\nI0601 23:19:33.464158 1231584 shared_informer.go:402] \"Waiting for caches to sync\"\nI0601 23:19:33.474511 1231584 shared_informer.go:402] \"Waiting for caches to sync\"\nI0601 23:19:33.486553 1231584 plugins.go:157] Loaded 10 mutating admission controller(s) successfully in the following order: NamespaceLifecycle,LimitRanger,DefaultTolerationSeconds,DefaultStorageClass,PodGroupProtection,RuntimeClass,DefaultIngressClass,PodTopologyLabels,MutatingAdmissionPolicy,MutatingAdmissionWebhook.\nI0601 23:19:33.486587 1231584 plugins.go:160] Loaded 14 validating admission controller(s) successfully in the following order: LimitRanger,PodSecurity,PersistentVolumeClaimResize,RuntimeClass,CertificateApproval,CertificateSigning,ClusterTrustBundleAttest,CertificateSubjectRestriction,NodeDeclaredFeatureValidator,JobValidation,PodResizeValidator,ValidatingAdmissionPolicy,ValidatingAdmissionWebhook,ResourceQuota.\nI0601 23:19:33.486870 1231584 instance.go:240] Using reconciler: lease\nI0601 23:19:33.497217 1231584 cidrallocator.go:198] starting ServiceCIDR Allocator Controller\nI0601 23:19:33.573924 1231584 handler.go:304] Adding GroupVersion  v1 to ResourceManager\nI0601 23:19:33.574357\n\u2026\n40s: 23 runs so far, 1 failures (4.35%), 8 active\n45s: 28 runs so far, 1 failures (3.57%), 8 active\n50s: 31 runs so far, 1 failures (3.23%), 8 active\n55s: 33 runs so far, 1 failures (3.03%), 8 active\n1m0s: 39 runs so far, 1 failures (2.56%), 8 active\n1m5s: 41 runs so far, 1 failures (2.44%), 8 active\n1m10s: 47 runs so far, 1 failures (2.13%), 8 active\n1m15s: 49 runs so far, 1 failures (2.04%), 8 active\n1m20s: 54 runs so far, 1 failures (1.85%), 8 active\n1m25s: 57 runs so far, 1 failures (1.75%), 8 active/tmp/go-stress-20260601T231918-640562987\nI0601 23:20:24.302671 1232234 etcd.go:66] etcd already running at http://127.0.0.1:2379/\nW0601 23:20:24.678614 1232234 registry.go:342] setting componentGlobalsRegistry in SetFallback. We recommend calling componentGlobalsRegistry.Set() right after parsing flags to avoid using feature gates before their final values are set by the flags.\nI0601 23:20:24.944099 1232234 serving.go:405] Generated self-signed cert (/[redacted path]rt, /tmp/test-integration-TestPreemptionRespectsWaitingPod1476567440/apiserver.key)\nI0601 23:20:24.944146 1232234 options.go:261] external host was not specified, using 9.30.248.180\nI0601 23:20:25.159902 1232234 shared_informer.go:381] \"Waiting for caches to sync\" controller=\"node_authorizer\"\nE0601 23:20:25.160387 1232234 options.go:205] The manifest file is empty, ignoring.\nI0601 23:20:25.207879 1232234 shared_informer.go:402] \"Waiting for caches to sync\"\nI0601 23:20:25.213645 1232234 shared_informer.go:402] \"Waiting for caches to sync\"\nI0601 23:20:25.219350 1232234 plugins.go:157] Loaded 10 mutating admission controller(s) successfully in the following order: NamespaceLifecycle,LimitRanger,DefaultTolerationSeconds,DefaultStorageClass,PodGroupProtection,RuntimeClass,DefaultIngressClass,PodTopologyLabels,MutatingAdmissionPolicy,MutatingAdmissionWebhook.\nI0601 23:20:25.219378 1232234 plugins.go:160] Loaded 14 validating admission controller(s) successfully in the following order: LimitRanger,PodSecurity,PersistentVolumeClaimResize,RuntimeClass,CertificateApproval,CertificateSigning,ClusterTrustBundleAttest,CertificateSubjectRestriction,NodeDeclaredFeatureValidator,JobValidation,PodResizeValidator,ValidatingAdmissionPolicy,ValidatingAdmissionWebhook,ResourceQuota.\nI0601 23:20:25.219612 1232234 instance.go:240] Using reconciler: lease\nI0601 23:20:25.229527 1232234 cidrallocator.go:198] starting ServiceCIDR Allocator Controller\nI0601 23:20:25.337991 1232234 handler.go:304] Adding GroupVersion  v1 to ResourceManager\nI0601 23:20:25.338320\n\u2026\n1m30s: 62 runs so far, 2 failures (3.23%), 8 active\n```\n\n### Relevant SIG(s)\n\n/sig scheduling",
+    "groundTruthFiles": [
+      "pkg/scheduler/framework/plugins/defaultpreemption/default_preemption_test.go",
+      "pkg/scheduler/framework/preemption/executor.go",
+      "pkg/scheduler/framework/preemption/executor_test.go",
+      "test/integration/scheduler/nominated_node_name/nominated_node_name_test.go",
+      "test/integration/scheduler/preemption/preemption_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "pkg/scheduler/framework/preemption/executor.go"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 257,
+      "deletions": 27
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  },
+  {
+    "id": "loc-k8s-20",
+    "family": "localization",
+    "repo": "kubernetes/kubernetes",
+    "prNumber": 140189,
+    "prUrl": "https://github.com/kubernetes/kubernetes/pull/140189",
+    "issueNumber": 140095,
+    "mergedAt": "2026-07-09T15:36:32Z",
+    "baseCommit": "4d1a6936103b4cdb51b46e3d7489839f18c9100e",
+    "promptSource": "issue",
+    "promptText": "kubectl: create cluster-info dump output with owner-only permissions\n\n### What happened?\n\n`kubectl cluster-info dump --output-directory=DUMP` writes every dump file via `setupOutputWriter`, which does:\n\n```go\n// [redacted path]:126 (func setupOutputWriter)\nfile, err := os.Create(fullFile)\n```\n\n`os.Create` opens files `O_RDWR|O_CREATE|O_TRUNC` with mode `0666` before umask. With the very common `0022` umask that is `0644` (world-readable); with `0002` (common on shared systems / some distros) it is `0664` (group- and other-readable). Parents are created `0755` (`os.MkdirAll(parent, 0755)` at line 124), so the directory tree is traversable by \"other\".\n\nPod logs are dumped verbatim to `{DUMP}/{namespace}/{pod}/logs.txt` (line 295 \u2192 `writer.Write(data)` at line 287, raw bytes straight from the `log` API). Pod logs routinely contain application secrets: bearer tokens, DB connection strings, cloud credentials, signed URLs, signed certificate/key material, etc.\n\n### What did you expect to happen?\n\nDump files should be created owner-only (`0600`), and the dump directory tree owner-only (`0700`) when it contains pod logs or other potentially sensitive cluster state, so that an unprivileged local user cannot read the operator's cluster dump.\n\nPreconditions on the victim host: another local user can traverse the path to DUMP (the typical case \u2014 DUMP in a home dir, `/tmp`, a shared scratch dir, or a CI artifact dir whose parents are `0755`). The attacker needs **no Kubernetes API credentials at all** \u2014 only filesystem read on files kubectl itself just created.\n\n1. Authorized/privileged operator runs kubectl once:\n   ```bash\n   kubectl cluster-info dump --output-directory=DUMP --all-namespaces\n   ```\n   kubectl creates DUMP and all nested dirs `0755`, and every `logs.txt` (and `nodes.txt`, `events.txt`, \u2026) `0644`/`0664`, with full pod-log contents \u2014 across **all** namespaces requested.\n2. A second unprivileged local user reads the logs directly:\n   ```bash\n   cat $DUMP/*/leaky/logs.txt        # 044-mode readable + traversable parents (0755) => readable by \"other\"\n   ```\n   No exploit primitive required \u2014 ordinary filesystem ACLs. `--all-namespaces` widens the blast radius to logs from every namespace, including ones the attacker has no RBAC right to read.\n3. Extract whatever secret the logs leaked (token, password, cert+key), then use it against the cluster or upstream systems:\n   ```bash\n   kubectl --token=<LEAKED> ...        # if a bearer token was logged\n   # or use a leaked DB connection string / cloud credential against the corresponding backend\n   ```\n   \u2192 access beyond the attacker's normal reach, often as a high-privilege workload identity.\n\nExposure is **durable**: the files persist at `0644`/`0664` on disk under DUMP until someone manually tightens permissions or deletes them, and re-running the dump re-creates them the same way. On a shared host captured by automation, the window can stay open indefinitely.\n\n### How can we reproduce it (as minimally and precisely as possible)?\n\nRun this single self-contained snippet from the root of a Kubernetes checkout. It spins up a fake API server that returns one pod whose `log` endpoint serves a secret marker, then runs the real `kubectl cluster-info dump` and reports the resulting file mode + leak. It uses an already-built `kubectl` (`_output/local/bin/linux/amd64/kubectl` or `_output/bin/kubectl`).\n\n```bash\nset -e\nKUBECTL=\"${KUBECTL:-_output/local/bin/linux/amd64/kubectl}\"\n[ -x \"$KUBECTL\" ] || KUBECTL=_output/bin/kubectl\n[ -x \"$KUBECTL\" ] || { echo \"build kubectl first: make kubectl\"; exit 1; }\n\npython3 - \"$PWD/$KUBECTL\" <<'PY'\nimport http.server, json, os, pathlib, socket, stat, subprocess, sys, tempfile, threading, urllib.parse\nkubectl_bin = sys.argv[1]\nsecret = \"TOKEN=cluster-log-secret-12345\\n\"\ndef list_obj(kind, items=None):\n    return {\"apiVersion\": \"v1\", \"kind\": kind, \"metadata\": {\"resourceVersion\": \"1\"}, \"items\": items or []}\ndef apps_list(kind):\n    return {\"apiVersion\": \"apps/v1\", \"kind\": kind, \"metadata\": {\"resourceVersion\": \"1\"}, \"items\": []}\npod = {\"apiVersion\": \"v1\", \"kind\": \"Pod\",\n       \"metadata\": {\"name\": \"leaky\", \"namespace\": \"default\", \"uid\": \"11111111-1111-1111-1111-111111111111\"},\n       \"spec\": {\"containers\": [{\"name\": \"app\", \"image\": \"busybox\"}]}, \"status\": {\"phase\": \"Running\"}}\n\nclass H(http.server.BaseHTTPRequestHandler):\n    def log_message(self, *a): return\n    def send_json(self, obj):\n        d = json.dumps(obj).encode()\n        self.send_response(200); self.send_header(\"Content-Type\", \"application/json\")\n        self.send_header(\"Content-Length\", str(len(d))); self.end_headers(); self.wfile.write(d)\n    def do_GET(self):\n        p = urllib.parse.urlparse(self.path).path\n        if p == \"/api\": return self.send_json({\"kind\": \"APIVersions\", \"versions\": [\"v1\"], \"serverAddressByClientCIDRs\": []})\n        if p == \"/api/v1\": return self.send_json({\"kind\": \"APIResourceList\", \"apiVersion\": \"v1\", \"groupVersion\": \"v1\", \"resources\": []})\n        if p == \"/apis\": return self.send_json({\"kind\": \"APIGroupList\", \"apiVersion\": \"v1\", \"groups\": [{\"name\": \"apps\", \"versions\": [{\"groupVersion\": \"apps/v1\", \"version\": \"v1\"}], \"preferredVersion\": {\"groupVersion\": \"apps/v1\", \"version\": \"v1\"}}]})\n        if p == \"/apis/apps/v1\": return self.send_json({\"kind\": \"APIResourceList\", \"apiVersion\": \"v1\", \"groupVersion\": \"apps/v1\", \"resources\": []})\n        if p == \"/api/v1/nodes\": return self.send_json(list_obj(\"NodeList\"))\n        if p == \"/api/v1/namespaces/default/events\": return self.send_json(list_obj(\"EventList\"))\n        if p == \"/api/v1/namespaces/default/replicationcontrollers\": return self.send_json(list_obj(\"ReplicationControllerList\"))\n        if p == \"/api/v1/namespaces/default/services\": return self.send_json(list_obj(\"ServiceList\"))\n        if p == \"/api/v1/namespaces/default/pods\": return self.send_json(list_obj(\"PodList\", [pod]))\n        if p == \"/apis/apps/v1/namespaces/default/daemonsets\": return self.send_json(apps_list(\"DaemonSetList\"))\n        if p == \"/apis/apps/v1/namespaces/default/deployments\": return self.send_json(apps_list(\"DeploymentList\"))\n        if p == \"/apis/apps/v1/namespaces/default/replicasets\": return self.send_json(apps_list(\"ReplicaSetList\"))\n        if p == \"/api/v1/namespaces/default/pods/leaky/log\":\n            d = secret.encode(); self.send_response(200); self.send_header(\"Content-Type\", \"text/plain\")\n            self.send_header(\"Content-Length\", str(len(d))); self.end_headers(); self.wfile.write(d); return\n        self.send_response(404); self.end_headers(); self.wfile.write((\"not found: \" + p).encode())\n\nwith socket.socket() as s:\n    s.bind((\"127.0.0.1\", 0)); port = s.getsockname()[1]\nsrv = http.server.ThreadingHTTPServer((\"127.0.0.1\", port), H)\nthreading.Thread(target=srv.serve_forever, daemon=True).start()\nout = tempfile.mkdtemp(prefix=\"cluster-info-dump-poc-\"); os.chmod(out, 0o755)\ntry:\n    cmd = [kubectl_bin, f\"--server=http://127.0.0.1:{port}\", \"--kubeconfig=/dev/null\",\n           \"cluster-info\", \"dump\", \"--namespaces=default\", \"--output-directory=\" + out, \"-o\", \"json\"]\n    r = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n    if r.returncode != 0:\n        print(\"ERROR: kubectl cluster-info dump failed\", file=sys.stderr)\n        print(r.stdout, file=sys.stderr); print(r.stderr, file=sys.stderr); sys.exit(r.returncode)\n    lp = pathlib.Path(out) / \"default\" / \"leaky\" / \"logs.txt\"\n    content = lp.read_text(); mode = stat.S_IMODE(lp.stat().st_mode)\n    print(f\"kubectl        : {kubectl_bin}\")\n    print(f\"dump_dir       : {out}\")\n    print(f\"log_file       : {lp}\")\n    print(f\"log_mode       : {mode:04o}\")\n    print(f\"contains_secret: {secret.strip() in content}\")\n    print(f\"other_readable : {bool(mode & 0o004)}\")\n    if (mode & 0o004) and secret.strip() in content:\n        print(\"VULNERABLE: log dump file is readable by other users and contains the secret marker\")\nfinally:\n    srv.shutdown()\nPY\n```\n\nExpected output (observed; mode depends on umask \u2014 `0644` under `0022`, `0664` under `0002`, both other-readable):\n\n```text\nkubectl        : .../kubectl\ndump_dir       : /tmp/cluster-info-dump-poc-XXXX\nlog_file       : /tmp/cluster-info-dump-poc-XXXX/default/leaky/logs.txt\nlog_mode       : 0664\ncontains_secret: True\nother_readable : True\nVULNERABLE: log dump file is readable by other users and contains the secret marker\n```\n\nThe pod log containing the secret marker is written to a mode-`0664` (or `0644`) file readable by other local users. No API binding or real cluster is involved.\n\n### Anything else we need to know?\n\n- Sink: `[redacted path]:126`, `func setupOutputWriter`, called from the dump path (e.g. pod logs at line 295; also nodes/events/services/pods/etc.). Parents created `0755` at line 124.\n- Same class as the already-reported client-go kubeconfig migration (`0666`\u2192`0644`) and kubeadm/kube-scheduler config writers \u2014 sensitive runtime output written `0666` before umask instead of owner-only.\n- Suggested fix: create dump files `0600` (`os.OpenFile(fullFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)`) and the dump directory tree `0700` when writing pod logs / sensitive cluster state.\n\n### Kubernetes version\n\n<details>\n\n```console\n$ _output/local/bin/linux/amd64/kubectl version --client\nClient Version: v1.37.0-alpha.2.121+a0b6070d29d740-dirty\n# built from master; affected code at [redacted path]:126 is unchanged on this line\n```\n\n</details>\n\n\n### Cloud provider\n\n<details>\nN/A \u2014 any provider; the bug is client-side in kubectl and triggers on any multi-user Linux host.\n</details>\n\n\n### OS version\n\n<details>\n\n```console\n$ cat /etc/os-release | head -2\nNAME=\"Ubuntu\"\nVERSION=\"20.04 LTS (Focal Fossa)\"\n$ uname -a\nLinux ... 5.15.0-139-generic ... x86_64 GNU/Linux\n```\n\n</details>\n\n\n### Install tools\n\n<details>\n\n</details>\n\n\n### Container runtime (CRI) and version (if applicable)\n\n<details>\n\n</details>\n\n\n### Related plugins (CNI, CSI, ...) and versions (if applicable)\n\n<details>\n\n</details>",
+    "groundTruthFiles": [
+      "staging/src/k8s.io/kubectl/pkg/cmd/clusterinfo/clusterinfo_dump.go",
+      "staging/src/k8s.io/kubectl/pkg/cmd/clusterinfo/clusterinfo_dump_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "staging/src/k8s.io/kubectl/pkg/cmd/clusterinfo/clusterinfo_dump.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 45,
+      "deletions": 2
+    },
+    "flags": [
+      "issue-linked",
+      "includes-tests"
+    ],
+    "notes": "Prompt is the linked issue body."
+  }
+]

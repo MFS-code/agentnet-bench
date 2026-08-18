@@ -1,0 +1,110 @@
+[
+  {
+    "id": "loc-tokio-01",
+    "family": "localization",
+    "repo": "tokio-rs/tokio",
+    "prNumber": 8216,
+    "prUrl": "https://github.com/tokio-rs/tokio/pull/8216",
+    "issueNumber": null,
+    "mergedAt": "2026-06-23T07:49:55Z",
+    "baseCommit": "66e29121b333d1ba5bde803f570e421524d4431e",
+    "promptSource": "pr-body",
+    "promptText": "stream: avoid overflow in StreamMap size_hint\n\n## Context\n\n`StreamMap::size_hint` previously added lower and upper bounds with unchecked arithmetic. In debug builds this can panic for very large hints, and in release builds it can wrap to an incorrect result.\n\nThe expected behavior should match `chain` and `merge`: the lower bound remains useful without overflow and the upper bound is present only when it can be represented exactly.\n\nA regression test should use streams that report `usize::MAX` size hints.",
+    "groundTruthFiles": [
+      "tokio-stream/src/stream_map.rs"
+    ],
+    "derivedFrom": "pr-tokio-01",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-tokio-02",
+    "family": "localization",
+    "repo": "tokio-rs/tokio",
+    "prNumber": 8215,
+    "prUrl": "https://github.com/tokio-rs/tokio/pull/8215",
+    "issueNumber": null,
+    "mergedAt": "2026-07-01T15:55:21Z",
+    "baseCommit": "4bbd2f4d7c1882a069941feb55a684a409455e7e",
+    "promptSource": "pr-body",
+    "promptText": "stream: honor StreamMap next_many limit\n\n## Context\n\n`StreamMap::poll_next_many` checked `added < limit` only at the outer loop. When more than one stream was ready during the same scan, it could append past the documented limit before the next outer-loop check.\n\nRegression tests should cover both `poll_next_many` and `next_many` with multiple ready streams and `limit = 1`, and ensure the second ready item remains available to the next call.",
+    "groundTruthFiles": [
+      "tokio-stream/src/stream_map.rs"
+    ],
+    "derivedFrom": "pr-tokio-02",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-tokio-03",
+    "family": "localization",
+    "repo": "tokio-rs/tokio",
+    "prNumber": 8274,
+    "prUrl": "https://github.com/tokio-rs/tokio/pull/8274",
+    "issueNumber": null,
+    "mergedAt": "2026-07-14T07:34:00Z",
+    "baseCommit": "33f46a5395cc25b8bf53bca71e972df1c9aa962a",
+    "promptSource": "pr-body",
+    "promptText": "time: wake DelayQueue after resetting to expired\n\n## Motivation\n\nA pending DelayQueue consumer can miss a wakeup when an item is reset to a time in the past. The item moves into the expired stack, but `next_deadline` only considers entries still in the timer wheel. The existing `Sleep` is therefore not reset, and the registered consumer waker is not called. The item can be ready while the poller remains asleep until an unrelated timer fires.\n\nThe regression test should poll a queue to `Pending`, reset its item to a definitely-past deadline, verify the waker fires, and then retrieve the item without advancing time.",
+    "groundTruthFiles": [
+      "tokio-util/src/time/delay_queue.rs"
+    ],
+    "derivedFrom": "pr-tokio-03",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-tokio-04",
+    "family": "localization",
+    "repo": "tokio-rs/tokio",
+    "prNumber": 8279,
+    "prUrl": "https://github.com/tokio-rs/tokio/pull/8279",
+    "issueNumber": null,
+    "mergedAt": "2026-07-16T11:15:12Z",
+    "baseCommit": "33f46a5395cc25b8bf53bca71e972df1c9aa962a",
+    "promptSource": "pr-body",
+    "promptText": "task: avoid replacing the JoinQueue waker in try_join_next\n\n## Motivation\n\n`poll_join_next` stores the waker that should be notified when the front task completes. The non-blocking `try_join_next` methods previously polled an unfinished `JoinHandle` with `noop_waker`. That replaced the waker registered by `poll_join_next`, so task completion could wake only the no-op waker and leave the real consumer asleep.\n\nThe same helper is used by both `try_join_next` and `try_join_next_with_id`.\n\n## Regression test\n\nUse a counting waker to:\n\n1. Poll each `poll_join_next` variant to `Pending`.\n2. Call the corresponding `try_join_next` variant while the task is still running.\n3. Complete the task and verify that the original counting waker is notified.\n4. Poll the queue and verify the result is available.",
+    "groundTruthFiles": [
+      "tokio-util/src/task/join_queue.rs"
+    ],
+    "derivedFrom": "pr-tokio-04",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-tokio-05",
+    "family": "localization",
+    "repo": "tokio-rs/tokio",
+    "prNumber": 8323,
+    "prUrl": "https://github.com/tokio-rs/tokio/pull/8323",
+    "issueNumber": 8321,
+    "mergedAt": "2026-08-06T10:01:13Z",
+    "baseCommit": "df28ffe61dcf776de4be16e8a216831b24bbff3a",
+    "promptSource": "pr-body",
+    "promptText": "io: complete zero-length in-memory stream operations immediately\n\n## Motivation\n\nZero-length operations on in-memory streams can currently return `Pending` when a read buffer has no data or a write buffer has no capacity. Their completion therefore depends on stream state even though they cannot transfer any bytes.\n\nThis applies to zero-capacity reads, empty writes, and vectored writes where every buffer is empty. Writes to a closed stream must continue to report `BrokenPipe`.\n\nAdd integration tests covering all three zero-length operations and the closed-stream precedence for scalar and vectored writes.",
+    "groundTruthFiles": [
+      "tokio/src/io/util/mem.rs"
+    ],
+    "derivedFrom": "pr-tokio-05",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-tokio-06",
+    "family": "localization",
+    "repo": "tokio-rs/tokio",
+    "prNumber": 8332,
+    "prUrl": "https://github.com/tokio-rs/tokio/pull/8332",
+    "issueNumber": null,
+    "mergedAt": "2026-08-07T13:59:51Z",
+    "baseCommit": "dd344a550c2c6ddc500a2a8ad2eca8e097795252",
+    "promptSource": "pr-body",
+    "promptText": "tokio-util: stop polling `StreamReader` after EOF\n\n## Motivation\n\n`StreamReader` returns EOF when its inner stream yields `None`. It doesn't remember that the stream is done, though, so the next read polls it again. A stream is allowed to panic or block forever after returning `None`, and `futures::stream::unfold` panics here.\n\nA regression test should read from the same `futures::stream::unfold` stream twice and must not panic on the second read.",
+    "groundTruthFiles": [
+      "tokio-util/src/io/stream_reader.rs"
+    ],
+    "derivedFrom": "pr-tokio-06",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  }
+]

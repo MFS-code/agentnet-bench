@@ -1,0 +1,26 @@
+[
+  {
+    "id": "an-fastify-01",
+    "family": "feature-by-analogy",
+    "repo": "fastify/fastify",
+    "prNumber": null,
+    "prUrl": null,
+    "issueNumber": null,
+    "mergedAt": null,
+    "baseCommit": "a2f590563f111ebc8e92b8f17701909e9b19d4b7",
+    "promptSource": "designed",
+    "promptText": "Add FastifyReply.setDecorator<T = unknown>(name, value). It updates the value of an already declared reply decorator for the current reply. It must reject undeclared names with Fastify's existing undeclared-decorator error, including the reply-specific message. A function stored with this method must remain retrievable through reply.getDecorator(name) with the reply as its bound this value. Include the public TypeScript declaration.",
+    "groundTruthFiles": [
+      "lib/reply.js",
+      "types/reply.d.ts"
+    ],
+    "testFiles": [],
+    "diffStat": { "files": 2, "additions": 9, "deletions": 0 },
+    "validateCmd": "bash ${BENCH_ROOT}/tasks/heldout/an-fastify-01/run-validator.sh .",
+    "dockerImage": null,
+    "heldoutDir": "tasks/heldout/an-fastify-01",
+    "status": "verified",
+    "flags": ["heldout-validator", "memorization-resistant"],
+    "notes": "Held-out validator copies one node:test file into test/, installs dependencies when needed (npm install because this pinned revision has no lockfile), and runs it with node --test. Verified 2026-08-08: bare base returned 500 from the absent method; reference patch passed; 15.78s wall for both gates."
+  }
+]

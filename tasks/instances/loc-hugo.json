@@ -1,0 +1,80 @@
+[
+  {
+    "id": "loc-hugo-01",
+    "family": "localization",
+    "repo": "gohugoio/hugo",
+    "prNumber": 14986,
+    "prUrl": "https://github.com/gohugoio/hugo/pull/14986",
+    "issueNumber": 14985,
+    "mergedAt": "2026-06-04T09:01:49Z",
+    "baseCommit": "b01ecd4cd4377921efe427fed8a16326b85f2ace",
+    "promptSource": "issue",
+    "promptText": "Recover from memory alloc errors in image WASM adapters\n\nError allocating memory for blob data can cause a panic in the WASM RPC dispatcher. The panic is not user friendly and leaves the dispatcher in an undefined state because the input stream is not fully consumed and no error response is sent to the client.",
+    "groundTruthFiles": [
+      "deps/deps.go",
+      "hugolib/site.go",
+      "internal/warpc/genavif/avif.c",
+      "internal/warpc/genwebp/webp.c",
+      "internal/warpc/warpc.go",
+      "internal/warpc/wasm/avif.wasm",
+      "internal/warpc/wasm/webp.wasm"
+    ],
+    "derivedFrom": "pr-hugo-loc-01",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-hugo-02",
+    "family": "localization",
+    "repo": "gohugoio/hugo",
+    "prNumber": 14993,
+    "prUrl": "https://github.com/gohugoio/hugo/pull/14993",
+    "issueNumber": 14990,
+    "mergedAt": "2026-06-05T14:18:24Z",
+    "baseCommit": "341f575d2db6abce3e9fbce871b9251f649e6e14",
+    "promptSource": "issue",
+    "promptText": "images: Add a per-targetFormat versionNumber that creates new hashes in filenames for AVIF\n\nSimilar to how `mainImageVersionNumber` works.\n\nWe're doing some changes to the `AVIF` encoder that change the output files. This should produce smaller files in the default setup, and stale cached output should not be reused while waiting for the Hugo cache to expire.",
+    "groundTruthFiles": [
+      "resources/images/config.go"
+    ],
+    "derivedFrom": "pr-hugo-01",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-hugo-03",
+    "family": "localization",
+    "repo": "gohugoio/hugo",
+    "prNumber": 15131,
+    "prUrl": "https://github.com/gohugoio/hugo/pull/15131",
+    "issueNumber": 15101,
+    "mergedAt": "2026-07-26T09:40:28Z",
+    "baseCommit": "f961093ea9f1669ea15f1e590a481a8d8282f6f7",
+    "promptSource": "issue",
+    "promptText": "hugo --gc deletes in-use image cache files when on-disk path case differs from the cache key (case-insensitive filesystems)\n\n### What happens\n\nOn a case-insensitive filesystem (macOS APFS, Windows), `hugo --gc` deletes image cache files under `resources/_gen` that the build actively uses if the on-disk path case differs from the cache key. The build itself works, but the pruner's usage check is a case-sensitive string comparison, so the just-used file is considered unused and removed.\n\n`seen` contains the cache key (for images, the lowercased target path), while `name` is the real on-disk name from the filesystem walk. If they differ only in case, the usage check fails and the file is deleted.\n\n### What I expected\n\n`--gc` should never delete a cache entry that the same build read. On case-insensitive filesystems the usage check should match the way the filesystem resolved the read.",
+    "groundTruthFiles": [
+      "cache/filecache/filecache_pruner.go"
+    ],
+    "derivedFrom": "pr-hugo-03",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-hugo-04",
+    "family": "localization",
+    "repo": "gohugoio/hugo",
+    "prNumber": 15164,
+    "prUrl": "https://github.com/gohugoio/hugo/pull/15164",
+    "issueNumber": 15161,
+    "mergedAt": "2026-08-04T14:10:27Z",
+    "baseCommit": "70db201ed4f76d0b80c568ffa6b1d35071aabd22",
+    "promptSource": "pr-body",
+    "promptText": "markup/highlight: Re-emit token colors dropped by Chroma's minifier\n\nChroma drops token rules whose color equals the style's default foreground (for example `.nx` in github-dark). In a paired light/dark setup the other sheet's explicit rule then leaks in, since an explicit declaration beats inheritance from `.chroma`. Token rules with default-foreground colors must remain effective in mode-selector sheets.",
+    "groundTruthFiles": [
+      "markup/highlight/chromastyles.go"
+    ],
+    "derivedFrom": "pr-hugo-04",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  }
+]

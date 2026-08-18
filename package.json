@@ -1,0 +1,13 @@
+{
+  "name": "agentnet-bench",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "run": "node harness/run.mjs",
+    "verify": "node harness/verify.mjs",
+    "report": "node harness/report.mjs"
+  }
+}

@@ -1,0 +1,723 @@
+[
+  {
+    "id": "loc-go-01",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/06bc6592c3336596ec8904357efb333203d05170",
+    "issueNumber": 80127,
+    "mergedAt": "2026-07-02T22:58:59Z",
+    "baseCommit": "088195b6fbddf2860949c79af530260eb172c268",
+    "promptSource": "issue",
+    "promptText": "cmd/compile: tighten mergelocals address use analysis\n\n### Go version\n\ngo version go1.26.4-X:nodwarf5 linux/amd64 (golang-1.26.4-2.fc44.x86_64)\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOAMD64='v1'\nGOARCH='amd64'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/home/jason/.cache/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/home/jason/.config/go/env'\nGOEXE=''\nGOEXPERIMENT='nodwarf5'\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build2783132525=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/dev/null'\nGOMODCACHE='/home/jason/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPATH='/home/jason/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/usr/lib/golang'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/home/jason/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='local'\nGOTOOLDIR='/usr/lib/golang/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.26.4-X:nodwarf5'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nI was looking into a couple kubernetes test failures on riscv64.\nhttps://riscv-kojipkgs.fedoraproject.org/koji/buildinfo?buildID=92143\n\nIn particular \n```\n--- FAIL: TestValidateControllerRevisionUpdate (0.01s)\n    --- FAIL: TestValidateControllerRevisionUpdate/changed_revision (0.00s)\n        validation_test.go:1495: changed revision: unexpected error: [data: Invalid value: null: field is immutable]\nFAIL\n```\n\nThe test passes on other architectures and on riscv64 with `-N` and/or `-l`: `-gcflags=all='-N -l'`\n```\n$ CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 GOFLAGS=-mod=vendor go test -gcflags=all='-N' -run 'TestValidateControllerRevisionUpdate$' ./pkg/apis/apps/validation\nok  \tk8s.io/kubernetes/pkg/apis/apps/validation\t(cached)\n```\n\n```\n$ CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 GOFLAGS=-mod=vendor go test -gcflags=all='-l' -run 'TestValidateControllerRevisionUpdate$' ./pkg/apis/apps/validation\nok  \tk8s.io/kubernetes/pkg/apis/apps/validation\t(cached)\n```\n\n```\n$ CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 GOFLAGS=-mod=vendor go test -run 'TestValidateControllerRevisionUpdate$' ./pkg/apis/apps/validation\n--- FAIL: TestValidateControllerRevisionUpdate (0.05s)\n    --- FAIL: TestValidateControllerRevisionUpdate/changed_revision (0.00s)\n        validation_test.go:1500: changed revision: unexpected error: [data: Invalid value: null: field is immutable]\nFAIL\nFAIL\tk8s.io/kubernetes/pkg/apis/apps/validation\t0.478s\nFAIL\n```\n\n\nclaude cooked up the the following as a reproducer, although in this case only `-N` seems to cause it to work. \n```\npackage main\n\nimport \"fmt\"\n\n// ---- plain-Go analogs of the Kubernetes types (no external deps) ----\n\ntype myTime struct { // mimics time.Time inside metav1.Time\n\twall uint64\n\text  int64\n\tloc  *int\n}\n\n// ObjectMeta mimics k8s.io/apimachinery metav1.ObjectMeta field-for-field\ntype ObjectMeta struct {\n\tName, GenerateName, Namespace, SelfLink, UID, ResourceVersion string\n\tGeneration                 int64\n\tCreationTimestamp          myTime\n\tDeletionTimestamp          *myTime\n\tDeletionGracePeriodSeconds *int64\n\tLabels                     map[string]string\n\tAnnotations                map[string]string\n\tOwnerReferences            []int\n\tFinalizers                 []string\n\tManagedFields              []int\n}\n\n// RawExtension mimics runtime.RawExtension; first field is a []byte slice\ntype RawExtension struct {\n\tRaw    []byte\n\tObject interface{}\n}\n\n// CR mimics apps.ControllerRevision: big struct, then RawExtension, then int64\ntype CR struct {\n\tObjectMeta ObjectMeta\n\tData       RawExtension\n\tRevision   int64\n}\n\nfunc main() {\n\traw := RawExtension{Raw: []byte(\"0123456789\")} // length 10\n\n\t// Two back-to-back composite literals, BOTH initialized from the same `raw`.\n\ta := CR{ObjectMeta: ObjectMeta{Name: \"n\", Namespace: \"ns\", ResourceVersion: \"1\"}, Data: raw, Revision: 0}\n\tb := CR{ObjectMeta: ObjectMeta{Name: \"n\", Namespace: \"ns\", ResourceVersion: \"1\"}, Data: raw, Revision: 1}\n\n\tfmt.Printf(\"a.Data.Raw = %q  (len %d)\\n\", a.Data.Raw, len(a.Data.Raw))\n\tfmt.Printf(\"b.Data.Raw = %q  (len %d)\\n\", b.Data.Raw, len(b.Data.Raw))\n\n\tif len(a.Data.Raw) == 10 && len(b.Data.Raw) == 10 {\n\t\tfmt.Println(\"RESULT: OK  - both slices intact (correct codegen)\")\n\t} else {\n\t\tfmt.Println(\"RESULT: BUG - a slice was corrupted by the compiler (miscompile)\")\n\t}\n}\n```\n\n```\n$ GOARCH=amd64 go run repro.go\na.Data.Raw = \"0123456789\"  (len 10)\nb.Data.Raw = \"0123456789\"  (len 10)\nRESULT: OK  - both slices intact (correct codegen)\n```\n\n```\n$ CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 go run -gcflags=all='-N' repro.go\na.Data.Raw = \"0123456789\"  (len 10)\nb.Data.Raw = \"0123456789\"  (len 10)\nRESULT: OK  - both slices intact (correct codegen)\n```\n\n```\n$ CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 go run repro.go\na.Data.Raw = \"0123456789\"  (len 10)\nb.Data.Raw = \"n\"  (len 1)\nRESULT: BUG - a slice was corrupted by the compiler (miscompile)\n```\n\n```\n$ CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 go run -gcflags=all='-l' repro.go\na.Data.Raw = \"0123456789\"  (len 10)\nb.Data.Raw = \"n\"  (len 1)\nRESULT: BUG - a slice was corrupted by the compiler (miscompile)\n```\n\n### What did you see happen?\n\nA kubernetes test fails with inlining and optimization enabled.\n\n### What did you expect to see?\n\nThe tests succeeding without disabling optimization/inlining.",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/liveness/mergelocals.go",
+      "src/cmd/compile/internal/ssa/_gen/386Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/AMD64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/ARM64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/ARMOps.go",
+      "src/cmd/compile/internal/ssa/_gen/LOONG64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/MIPS64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/MIPSOps.go",
+      "src/cmd/compile/internal/ssa/_gen/PPC64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/RISCV64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/S390XOps.go",
+      "src/cmd/compile/internal/ssa/_gen/WasmOps.go",
+      "src/cmd/compile/internal/ssa/_gen/main.go",
+      "src/cmd/compile/internal/ssa/op.go",
+      "src/cmd/compile/internal/ssa/opGen.go",
+      "src/cmd/compile/internal/ssa/value.go",
+      "test/fixedbugs/issue80127.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/liveness/mergelocals.go",
+      "src/cmd/compile/internal/ssa/op.go",
+      "src/cmd/compile/internal/ssa/value.go"
+    ],
+    "diffStat": {
+      "files": 17,
+      "additions": 2601,
+      "deletions": 1692
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked",
+      "includes-generated"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-02",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/b9f39083eb55e7dd4ea0c9d254a0b0c70e17d2f9",
+    "issueNumber": 79659,
+    "mergedAt": "2026-05-29T20:48:52Z",
+    "baseCommit": "2e47ef62c27e90d96e58ddb6c204ceb68861e509",
+    "promptSource": "issue",
+    "promptText": "encoding/json: mostly fix error offset regression\n\nHi \ud83d\udc4b\ud83c\udffb \n\nWhile testing [k6](https://github.com/grafana/k6) against Go tip, we noticed failures that appear to be caused by changed `encoding/json` error offsets after JSONv2 became the baseline implementation.\n\nWe are not sure whether this offset change is intended behavior with JSONv2, or whether this is an unexpected compatibility issue in the v1 `encoding/json` API.\n\nThe first Go commit where we observe the behavior is: https://github.com/golang/go/commit/e62d3e6e897175a07aa44a7b2c7f99700072f22f\n\nThat commit says:\n\n> By JSONv2 becoming baseline, the v1 \"encoding/json\" will be implemented under-the-hood using v2, while preserving v1 semantics.\n\nGiven that, we wanted to ask whether the changed offsets below are expected.\n\n  ### Reproducer\n\n```go\n  package main\n\n  import (\n        \"encoding/json\"\n        \"fmt\"\n  )\n\n  func main() {\n        var v any\n        err := json.Unmarshal([]byte(\"{\\n  \\\"key\\\": treu\\n}\"), &v)\n        if se, ok := err.(*json.SyntaxError); ok {\n                fmt.Printf(\"SyntaxError.Offset = %d, error = %v\\n\", se.Offset, se)\n        }\n\n        type options struct {\n                Tags map[string]string `json:\"tags\"`\n        }\n        var opts options\n        err = json.Unmarshal([]byte(\"{\\\"tags\\\": []}\"), &opts)\n        if ute, ok := err.(*json.UnmarshalTypeError); ok {\n                fmt.Printf(\"UnmarshalTypeError.Offset = %d, error = %v\\n\", ute.Offset, ute)\n        }\n  }\n```\n\n  ### Observed\n\n  With Go tip default JSONv2 baseline:\n\n```go\nSyntaxError.Offset = 13\nUnmarshalTypeError.Offset = 9\n```\n\nWith GOEXPERIMENT=nojsonv2, or older Go without JSONv2 baseline:\n\n```go\nSyntaxError.Offset = 14\nUnmarshalTypeError.Offset = 10\n```\n\n\n\n### Impact\n\n[k6](https://github.com/grafana/k6) continuously tests against the go tip and uses these offsets to produce user-facing JSON parse diagnostics. The changed offsets make our diagnostics point one character earlier than before, and caused our Go tip CI to fail:\n\nhttps://github.com/grafana/k6/actions/runs/26446846945/job/77855297125?pr=6011\n\nWe can adjust k6 if this is intentional, but wanted to check first since these are exported fields on v1 encoding/json error types and appear to have changed with the JSONv2 baseline switch.",
+    "groundTruthFiles": [
+      "src/encoding/json/internal/jsonwire/wire.go",
+      "src/encoding/json/jsontext/decode.go",
+      "src/encoding/json/jsontext/encode.go",
+      "src/encoding/json/jsontext/errors.go",
+      "src/encoding/json/v2/errors.go",
+      "src/encoding/json/v2_decode_test.go",
+      "src/encoding/json/v2_indent.go",
+      "src/encoding/json/v2_scanner.go",
+      "src/encoding/json/v2_scanner_test.go",
+      "src/encoding/json/v2_stream.go",
+      "src/encoding/json/v2_stream_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/encoding/json/internal/jsonwire/wire.go",
+      "src/encoding/json/jsontext/decode.go",
+      "src/encoding/json/jsontext/encode.go",
+      "src/encoding/json/jsontext/errors.go",
+      "src/encoding/json/v2/errors.go",
+      "src/encoding/json/v2_indent.go",
+      "src/encoding/json/v2_scanner.go",
+      "src/encoding/json/v2_stream.go"
+    ],
+    "diffStat": {
+      "files": 11,
+      "additions": 130,
+      "deletions": 84
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-03",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/803d53a53cb3fad8e9ccad213a6a31f38d8e1c9b",
+    "issueNumber": 78884,
+    "mergedAt": "2026-04-21T16:56:58Z",
+    "baseCommit": "06a1fb3b46f263a2e1c172f9e7f1ce75b1755c62",
+    "promptSource": "issue",
+    "promptText": "go/types, types2: fix confusing error message in multiple assignment\n\nReduced from a larger program where the error was more confusing:\n\n```\n$ cat /[redacted path]\npackage p\n\nfunc f() (int, bool) { return 1, false }\n\nfunc g() {\n\tvar s string\n\ts, b := f()\n\t_, _ = s,b\n}\n$ GOTOOLCHAIN=go1.16 go tool compile /[redacted path]\n/[redacted path]:7:7: cannot assign int to s (type string) in multiple assignment\n$ GOTOOLCHAIN=go1.17 go tool compile /[redacted path]\n/[redacted path]:7:7: cannot assign int to s (type string) in multiple assignment\n/[redacted path]:7:7: cannot use int value as type string in assignment\n$ GOTOOLCHAIN=go1.18 go tool compile /[redacted path]\n/[redacted path]:7:10: cannot use f() (value of type int) as type string in assignment\n$ GOTOOLCHAIN=go1.26.0 go tool compile /[redacted path]\n/[redacted path]:7:10: cannot use f() (value of type int) as string value in assignment\n$ \n```\n\nNote that Go 1.16 correctly the context \"in multiple assignment\".\nGo 1.17 added a redundant error message.\nGo 1.18 merged the two redundant error messages but at a loss of clarity:\n\n - It removed the word \"multiple\" from \"in multiple assignment\".\n - It falsely claims that f() is a \"value of type int\", despite f returning multiple values.\n\n/cc @griesemer",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/types2/assignments.go",
+      "src/cmd/compile/internal/types2/expr.go",
+      "src/go/types/assignments.go",
+      "src/go/types/expr.go",
+      "src/internal/types/testdata/check/issues0.go",
+      "src/internal/types/testdata/fixedbugs/issue78884.go",
+      "src/internal/types/testdata/spec/range.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/types2/assignments.go",
+      "src/cmd/compile/internal/types2/expr.go",
+      "src/go/types/assignments.go",
+      "src/go/types/expr.go",
+      "src/internal/types/testdata/check/issues0.go",
+      "src/internal/types/testdata/fixedbugs/issue78884.go",
+      "src/internal/types/testdata/spec/range.go"
+    ],
+    "diffStat": {
+      "files": 7,
+      "additions": 125,
+      "deletions": 16
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-04",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/29a84921605d7049be6e81778291cad968eb22b6",
+    "issueNumber": 80632,
+    "mergedAt": "2026-08-03T22:35:46Z",
+    "baseCommit": "5abe2d33f9b690e299f51393fd599606c28019fd",
+    "promptSource": "issue",
+    "promptText": "runtime/cgo: add back indirections to C functions\n\n## Go version\n\n```\ngo version go1.27rc2 linux/amd64\n```\n(Also reproduces with go1.27rc1. Last good release: go1.26.5.)\n\n## Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-Wl,-Bsymbolic-functions'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOAMD64='v1'\nGOARCH='amd64'\nGOAUTH='netrc'\nGOBIN='/root/go/bin'\nGOCACHE='/root/.cache/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/root/.config/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/dev/null'\nGOMODCACHE='/root/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPACKAGESDRIVER=''\nGOPATH='/root/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/usr/local/go'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/root/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='local'\nGOTOOLDIR='/usr/local/go/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.27rc2'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n## What did you do?\n\nBuild a trivial cgo package with `-buildmode=c-shared` (which forces external\nlinking) while passing `-Wl,-Bsymbolic-functions` to the external linker.\n`-Wl,-Bsymbolic-functions` is a Debian/Ubuntu default hardening flag\n(`dpkg-buildflags --get LDFLAGS`), so every distro package that builds a\ndlopen-able Go library hits this; but it reproduces standalone as shown.\n\nMinimal reproducer (official go1.27rc2 tarball, nothing distro-specific):\n\n```go\n// [redacted path]\npackage main\n\n/*\n#include <stdlib.h>\n*/\nimport \"C\"\n\n//export Hello\nfunc Hello() *C.char { return C.CString(\"hello from go\") }\n\nfunc main() {}\n```\n\n```\n$ CGO_LDFLAGS=\"-Wl,-Bsymbolic-functions\" \\\n    go build -buildmode=c-shared -o libhello.so ./libhello\n```\n\n## What did you see happen?\n\nThe internal linker's external-link step (gcc \u2192 ld.bfd) fails:\n\n```\n# example.com/libhello/libhello\n/usr/local/go/pkg/tool/linux_amd64/link: running gcc failed: exit status 1\n/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/go-link-XXXX/go.o: warning: relocation against `_cgo_init' in read-only section `.text'\n/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/go-link-XXXX/go.o: relocation R_X86_64_PC32 against symbol `_cgo_getstackbound' can not be used when making a shared object; recompile with -fPIC\n/usr/bin/x86_64-linux-gnu-ld.bfd: final link failed: bad value\ncollect2: error: ld returned 1 exit status\n```\n\nOn linux/arm64 the equivalent (seen in distro builds) is:\n\n```\nrelocation R_AARCH64_ADR_PREL_PG_HI21 against symbol `_cgo_getstackbound' which may bind externally can not be used when making a shared object\n```\n\nThe combined `go.o` emitted by the toolchain contains a non-PIC / PC-relative\nreference to the runtime symbols `_cgo_getstackbound` (and `_cgo_init`). Under\n`-Bsymbolic-functions` the reference is bound directly (not via PLT) inside a\nshared object, which requires a text relocation and is rejected. (\"recompile\nwith -fPIC\" is not actionable: `go.o` is produced by the Go toolchain.)\n\nThis is a Go 1.27 regression. Controlled A/B, minimal reproducer above, SAME\nmachine / SAME external toolchain, changing only the Go version:\n\n| Go        | `-buildmode=c-shared` + `-Wl,-Bsymbolic-functions` |\n|-----------|-----------------------------------------------------|\n| 1.26.5    | PASS (links `libhello.so`)                          |\n| 1.27rc1/rc2 | FAIL (relocation error above)                     |\n\nThe trigger is `-Wl,-Bsymbolic-functions` alone: with `-Wl,-z,relro` or\n`-Wl,-Bsymbolic` (but not `-Bsymbolic-functions`) the 1.27 build passes.\n\nBinutils version is NOT a factor \u2014 1.27 fails identically with both GNU ld.bfd\n2.42 (Ubuntu 24.04, stock) and 2.46.50 (Ubuntu devel); 1.26.5 passes on both.\ngcc tested: 13.3.0 and 15.3.0. libc6-dev 2.39 and 2.43.\n\nReal-world impact: Linux PAM modules and dlopen-able Go libraries\n(pam_authd.so, pam_fscrypt.so, libsysmetrics.so, libinsights.so, fcitx5\nplugins, delve's `TestNonGoBinaryWithGoDlopen`) all fail to build under 1.27.\n\n## What did you expect to see?\n\nA successfully linked shared object, as produced by Go 1.26 and earlier from the\nsame source, external toolchain, and linker flags.",
+    "groundTruthFiles": [
+      "src/cmd/cgo/internal/testcshared/cshared_test.go",
+      "src/runtime/cgo/callbacks.go",
+      "src/runtime/cgo/callbacks_unix.go",
+      "src/runtime/cgo/gcc_libinit_unix.c",
+      "src/runtime/cgo/gcc_libinit_windows.c",
+      "src/runtime/cgo/gcc_unix.c",
+      "src/runtime/cgo/pthread_unix.c",
+      "src/runtime/cgo/windows.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/runtime/cgo/callbacks.go",
+      "src/runtime/cgo/callbacks_unix.go",
+      "src/runtime/cgo/gcc_libinit_unix.c",
+      "src/runtime/cgo/gcc_libinit_windows.c",
+      "src/runtime/cgo/gcc_unix.c",
+      "src/runtime/cgo/pthread_unix.c",
+      "src/runtime/cgo/windows.go"
+    ],
+    "diffStat": {
+      "files": 8,
+      "additions": 102,
+      "deletions": 48
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-05",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/af4b02c461a8539749104711b7b1dd5ee6d9e809",
+    "issueNumber": 80563,
+    "mergedAt": "2026-07-24T16:54:12Z",
+    "baseCommit": "7b4aab82eba6c886629fef32af9e9e5f839fd001",
+    "promptSource": "issue",
+    "promptText": "cmd/compile: do not home mul/div results in HI/LO\n\n### Go version\n\ngo version go1.28-devel_b206aa53e2 Wed Jul 22 13:31:05 2026 +0200 linux/amd64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='0'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOAMD64='v1'\nGOARCH='amd64'\nGOAUTH='netrc'\nGOBIN='/home/daniel/go/bin'\nGOCACHE='/home/daniel/.cache/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/home/daniel/.config/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -m64 -fno-caret-diagnostics -Qunused-arguments -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build1208481056=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/home/daniel/Code/Go/golang/src/go.mod'\nGOMODCACHE='/home/daniel/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPACKAGESDRIVER=''\nGOPATH='/home/daniel/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/home/daniel/Code/Go/golang'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/home/daniel/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/home/daniel/Code/Go/golang/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.28-devel_b206aa53e2 Wed Jul 22 13:31:05 2026 +0200'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nI built the following reproducer program for mips64le, and ran it in qemu, it produced a crash with a trace identical to \nhttps://github.com/golang/go/issues/80557 and https://github.com/golang/go/issues/80560\n\n```go\npackage main\n\nimport \"fmt\"\n\ntype params struct{ k, l int }\n\nvar sink byte\nvar arr [56]uint32\n\n//go:noinline\nfunc fill(b []byte) {\n\tfor i := range b {\n\t\tb[i] = byte(i)\n\t}\n}\n\n//go:noinline\nfunc newThing(p params) []uint32 {\n\t// kl is computed in the entry block (kept there because it has uses in\n\t// two different blocks), lives in LO across the call to fill, and so\n\t// must be spilled from LO. The spill slot lands beyond the 32KB reach\n\t// of a MIPS 16-bit signed load/store offset because of scratch.\n\tkl := p.k * p.l\n\tvar scratch [33000]byte\n\tif p.k > 0 {\n\t\tfill(scratch[:])\n\t\tsink = scratch[99]\n\t\treturn arr[:kl]\n\t}\n\treturn arr[kl:]\n}\n\nfunc main() {\n\ts := newThing(params{4, 4})\n\tfmt.Println(\"ok:\", len(s))\n}\n```\n\n\n```\nGOROOT=/home/daniel/Code/Go/golang GOOS=linux GOARCH=mips64le /home/daniel/Code/Go/golang/bin/go build -o repro main.go\nqemu-mips64el ./repro\n```\n\n\n\n### What did you see happen?\n\n```\npanic: runtime error: slice bounds out of range [:131666012437824] with length 56\n\ngoroutine 1 [running]:\nmain.newThing({0x4, 0x4})\n\t/[redacted path]:28 +0x1bc\nmain.main()\n\t/[redacted path]:34 +0x44\n```\n\nThis also reproduces outside of qemu on a `mips64le` gomote.\n\n### What did you expect to see?\n\n\nI expected to see no index out of bounds runtime error and the output `ok:16`.\n\nBuilding the same reproduction program for my native arch (x86_64) instead of MIPS & running it produces this result.\n\nI believe (_FWIW, claude assisted here_) that the issue is that regalloc can spill a multiply result from the LO special register. That spill routes through REGTMP (R23) but when the frame exceeds 32KB, the assembler also needs REGTMP to materialize the store offset, clobbering the value with SP+0x10000. That matches up with the bogus index in the panic traces.\n\nI think this manifested in https://github.com/golang/go/issues/80560 and https://github.com/golang/go/issues/80557 because of the very chonky 33kb stack frame for `mldsa.newPrivateKey`:\n\n```\nGOROOT=/home/daniel/Code/Go/golang GOOS=linux GOARCH=mips64le /home/daniel/Code/Go/golang/bin/go build -gcflags=-S crypto/internal/fips140/mldsa 2>&1 | sed -n '/TEXT.*newPrivateKey/,/STEXT/p' | grep -E 'TEXT|mldsa.go:186' | head -n1\n\t0x0000 00000 (/[redacted path]:172)\tTEXT\tcrypto/internal/fips140/mldsa.newPrivateKey(SB), ABIInternal, $31304-80\n```",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/mips/ssa.go",
+      "src/cmd/compile/internal/mips64/ssa.go",
+      "src/cmd/compile/internal/ssa/_gen/MIPS64Ops.go",
+      "src/cmd/compile/internal/ssa/_gen/MIPSOps.go",
+      "src/cmd/compile/internal/ssa/opGen.go",
+      "src/cmd/internal/obj/mips/asm0.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/mips/ssa.go",
+      "src/cmd/compile/internal/mips64/ssa.go",
+      "src/cmd/internal/obj/mips/asm0.go"
+    ],
+    "diffStat": {
+      "files": 6,
+      "additions": 107,
+      "deletions": 62
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked",
+      "includes-generated"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-06",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/14596908b73c55d7e6cda830751b9a6c65dd2c10",
+    "issueNumber": 77905,
+    "mergedAt": "2026-06-11T22:28:22Z",
+    "baseCommit": "b2b5aa4d80379e1a1003ebc9ccbd652aae3a000e",
+    "promptSource": "issue",
+    "promptText": "cmd/compile: make sure methods are type checked when used in inference\n\n### Go version\n\ngo version go1.26.0 darwin/arm64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='clang'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='clang++'\nGCCGO='gccgo'\nGO111MODULE='on'\nGOARCH='arm64'\nGOARM64='v8.0'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/Users/pkolak/Library/Caches/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/Users/pkolak/Library/Application Support/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -arch arm64 -pthread -fno-caret-diagnostics -Qunused-arguments -fmessage-length=0 -ffile-prefix-map=/var/folders/9f/3zyyhrh945q002gvclld4bg00000gp/T/go-build2148103633=/tmp/go-build -gno-record-gcc-switches -fno-common'\nGOHOSTARCH='arm64'\nGOHOSTOS='darwin'\nGOINSECURE=''\nGOMODCACHE='/Users/pkolak/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB='github.com/nike-*'\nGOOS='darwin'\nGOPATH='/Users/pkolak/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/Users/pkolak/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.darwin-arm64'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/Users/pkolak/Library/Application Support/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/Users/pkolak/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.darwin-arm64/pkg/tool/darwin_arm64'\nGOVCS=''\nGOVERSION='go1.26.0'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nI defined a generic interface `Getter[T]` and a generic function `Evaluate[T]` that accepts a `Getter[T]` parameter. I then created a concrete type `SomeInt` whose pointer receiver implements `Getter[int]`.\n\n**Minimal reproducer:**\n\n```go\npackage main\n\ntype Getter[T any] interface {\n\tGet() T\n}\n\nfunc Evaluate[T any](getter Getter[T]) T {\n\treturn getter.Get()\n}\n\nvar someInt = Evaluate(&SomeInt{}) // ERROR: cannot infer T\n\ntype SomeInt struct{}\n\nfunc (i *SomeInt) Get() int {\n\treturn 10\n}\n\nfunc main() {\n\t_ = someInt\n}\n```\nPlayground: https://go.dev/play/p/mp1G_OFCoui\n\n### What did you see happen?\n\nWhen calling `Evaluate(&SomeInt{})` in a **package-level variable initializer**, the compiler fails to infer the type parameter `T`, even though `*SomeInt` unambiguously implements `Getter[int]`. The behavior depends on where in the file the `var` declaration is placed relative to the type and method declarations:\n\n| Case | Declaration position | `Evaluate(&SomeInt{})` | `Evaluate[int](&SomeInt{})` |\n|------|---------------------|------------------------|----------------------------|\n| 1 | Before type declaration | \u274c `cannot infer T` | \u2705 Succeeds |\n| 2 | After type declaration, before method | \u274c `cannot infer T` | \u2705 Succeeds |\n| 3 | Inside `init()` function | \u2705 Succeeds | \u2705 Succeeds |\n| 4 | After method declaration | \u2705 Succeeds | \u2705 Succeeds |\n\n### What did you expect to see?\n\nI expected the compiler to successfully infer the type parameter `T` as `int` in the call `Evaluate(&SomeInt{})` when used in a **package-level variable initializer**, regardless of where in the file the `var` declaration appears relative to the type and method declarations.\n\nSince `*SomeInt` unambiguously implements `Getter[int]` (it has a single method `Get() int` matching the interface), the compiler has all the information needed to deduce `T = int`. This inference already works correctly in **all** of the following contexts:\n\n- Inside function bodies (`main()`, `init()`, or any other function)\n- At package level **only if** the `var` is placed after the method declaration in source order\n- When the type parameter is provided explicitly (`Evaluate[int](&SomeInt{})`) \u2014 works everywhere\n\nTherefore, the expected behavior is that **all four cases below should compile without error**:\n\n```go\n// Case 1 \u2014 Before type declaration\nvar someInt = Evaluate(&SomeInt{})  // should infer T = int \u2705\n\ntype SomeInt struct{}\n\n// Case 2 \u2014 After type declaration, before method\nvar someInt = Evaluate(&SomeInt{})  // should infer T = int \u2705\n\nfunc (i *SomeInt) Get() int { return 10 }\n\n// Case 3 \u2014 Inside init()\nfunc init() {\n    someInt = Evaluate(&SomeInt{})  // should infer T = int \u2705\n}\n\n// Case 4 \u2014 After method declaration\nvar someInt = Evaluate(&SomeInt{})  // should infer T = int \u2705\n```\n\nAccording to the Go specification section on [Package initialization](https://go.dev/ref/spec#Package_initialization):\n\n> Dependency analysis does not rely on the actual values of the variables, only on lexical *references* to them in the source, analyzed transitively.\n\nThis means the compiler is expected to resolve all package-level references \u2014 including type and method declarations \u2014 transitively across the entire package, without regard to their position in the source file. Since `*SomeInt` and its `Get() int` method are declared in the same package, the compiler should recognize that `*SomeInt` satisfies `Getter[int]` and infer `T = int` at any point in the file. The current behavior \u2014 where inference fails in Cases 1 & 2 but succeeds in Case 4 \u2014 indicates that the type inference pass is incorrectly sensitive to source ordering, contradicting the specification's guarantee of order-independent dependency analysis.",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/types2/infer.go",
+      "src/cmd/compile/internal/types2/unify.go",
+      "src/go/types/infer.go",
+      "src/go/types/unify.go",
+      "src/internal/types/testdata/fixedbugs/issue77905.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/types2/infer.go",
+      "src/cmd/compile/internal/types2/unify.go",
+      "src/go/types/infer.go",
+      "src/go/types/unify.go",
+      "src/internal/types/testdata/fixedbugs/issue77905.go"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 52,
+      "deletions": 8
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-07",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/594517bf2bbf5c878b9d3ac68b782166943e5cd8",
+    "issueNumber": 79702,
+    "mergedAt": "2026-05-28T02:10:03Z",
+    "baseCommit": "66b64c1e2f45c6326ad367f7dd75c05b3f4c9ad5",
+    "promptSource": "issue",
+    "promptText": "runtime, cmd/link: add hall of shame linknames for some cgo symbols\n\n### Go version\n\ngo version go1.27-devel_286c12b1d Wed May 27 07:23:17 2026 -0700 darwin/arm6\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='clang'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='clang++'\nGCCGO='gccgo'\nGO111MODULE='on'\nGOARCH='arm64'\nGOARM64='v8.0'\nGOAUTH='netrc'\nGOBIN='/Users/jarrettkuklis/go/bin'\nGOCACHE='/Users/jarrettkuklis/Library/Caches/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/Users/jarrettkuklis/Library/Application Support/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -arch arm64 -pthread -fno-caret-diagnostics -Qunused-arguments -fmessage-length=0 -ffile-prefix-map=/var/folders/kw/8msl9lzx7wbdbq4xxtz3rhvr0000gn/T/go-build2683299360=/tmp/go-build -gno-record-gcc-switches -fno-common'\nGOHOSTARCH='arm64'\nGOHOSTOS='darwin'\nGOINSECURE=''\nGOMOD='/Users/jarrettkuklis/Documents/GolandProjects/purego/go.mod'\nGOMODCACHE='/Users/jarrettkuklis/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='darwin'\nGOPACKAGESDRIVER=''\nGOPATH='/Users/jarrettkuklis/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/Users/jarrettkuklis/sdk/gotip'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='on'\nGOTELEMETRYDIR='/Users/jarrettkuklis/Library/Application Support/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/Users/jarrettkuklis/sdk/gotip/pkg/tool/darwin_arm64'\nGOVCS=''\nGOVERSION='go1.27-devel_286c12b1d Wed May 27 07:23:17 2026 -0700'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\n`CGO_ENABLED=0 gotip run github.com/ebitengine/purego/examples/libc`\n\n### What did you see happen?\n\n```\n# github.com/ebitengine/purego/examples/libc\nlink: github.com/ebitengine/purego/internal/fakecgo: invalid reference to runtime.cgocallback\n```\n\n### What did you expect to see?\n\nOutputs: `Calling C from Go without Cgo!`\n\nAdding this flag fixes the issue:  `-ldflags='-checklinkname=0'`\n\nThis regression was introduced in https://github.com/golang/go/commit/aee6009ba5e1d71948b03ac0458fbc99e3a14ace\n\nWe have already gone ahead and removed our reliance on `load_g` but `runtime.cgocallback` is still needed.\n\nAffects: https://github.com/ebitengine/purego/issues/455",
+    "groundTruthFiles": [
+      "src/cmd/link/internal/loader/loader.go",
+      "src/runtime/stubs.go",
+      "src/runtime/stubs_arm.go",
+      "src/runtime/stubs_arm64.go",
+      "src/runtime/stubs_loong64.go",
+      "src/runtime/stubs_mips64x.go",
+      "src/runtime/stubs_mipsx.go",
+      "src/runtime/stubs_ppc64x.go",
+      "src/runtime/stubs_riscv64.go",
+      "src/runtime/stubs_s390x.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/link/internal/loader/loader.go",
+      "src/runtime/stubs.go",
+      "src/runtime/stubs_arm.go",
+      "src/runtime/stubs_arm64.go",
+      "src/runtime/stubs_loong64.go",
+      "src/runtime/stubs_mips64x.go",
+      "src/runtime/stubs_mipsx.go",
+      "src/runtime/stubs_ppc64x.go",
+      "src/runtime/stubs_riscv64.go",
+      "src/runtime/stubs_s390x.go"
+    ],
+    "diffStat": {
+      "files": 10,
+      "additions": 62,
+      "deletions": 9
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-08",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/4a38094e42de833f859fba85d1de7f6a32204abe",
+    "issueNumber": 67546,
+    "mergedAt": "2026-03-24T16:41:49Z",
+    "baseCommit": "4dde0f6c368fb041517d97f2e6bfcf9fcaee9d7e",
+    "promptSource": "issue",
+    "promptText": "database/sql: add RowsColumnScanner, expose ConvertAssign\n\n### Proposal Details\n\nI am the creator of the https://github.com/jackc/pgx/ PostgreSQL driver.\n\npgx implements a very flexible and convenient type system for its native interface. Most types \"just work\" without needing to add any pgx or database/sql interfaces. Slices like `[]int64` can be used directly as query arguments and scan targets. A `map[string]string` can be used as a PostgreSQL `json` or `hstore` value even though the encoding formats are different. This can only work because the encoding and decoding logic has access to connection specific information (e.g. registered Codecs for each type), the PostgreSQL type (OID), the value format (text or binary), and the Go type.\n\nI've been trying with very limited success to expose the this functionality and the relevant types to the database/sql interface. The problem is that an implementer of the `sql.Scanner` or `driver.Valuer` interfaces does not have any way of accessing the connection information, the PostgreSQL value type, or the value format.\n\nFor query arguments, this can be overridden by implementing `NamedValueChecker` and simply passing all values through unmodified. So at this point, all of pgx's advanced type handling is available for query arguments.\n\nHowever, there does not seem to be the same for `Scan`. I propose adding a `driver.RowsColumnScanner` interface.\n\n```go\ntype RowsColumnScanner interface {\n\tScanColumn(i int, dest any) error\n}\n```\n\nIf this interface is implemented it could completely replace the existing database/sql scan logic. Drivers could implement arbitrary type support and it could significantly improve performance. `ErrSkip` could be returned to fallback to the existing database/sql logic.\n\nSee https://github.com/golang/go/issues/22544 for a related proposal. However, I prefer this proposal as the scanning interface is on the row not the connection or driver. This allows the decoding logic to know what the underlying database type and value format are.\n\nAs far as I know this would be an entirely backwards compatible change. The only subtlety I am aware of is a `RowsColumnScanner` would have to support `ScanColumn` being called multiple times on the same column to preserve support for calling `rows.Scan` multiple times on a single row.",
+    "groundTruthFiles": [
+      "api/next/67546.txt",
+      "doc/next/6-stdlib/99-minor/database/sql/67546.md",
+      "doc/next/6-stdlib/99-minor/database/sql/driver/67546.md",
+      "src/database/sql/convert.go",
+      "src/database/sql/convert_test.go",
+      "src/database/sql/driver/driver.go",
+      "src/database/sql/fakedb_test.go",
+      "src/database/sql/internal/sql.go",
+      "src/database/sql/sql.go",
+      "src/database/sql/sql_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/database/sql/convert.go",
+      "src/database/sql/driver/driver.go",
+      "src/database/sql/internal/sql.go",
+      "src/database/sql/sql.go"
+    ],
+    "diffStat": {
+      "files": 10,
+      "additions": 328,
+      "deletions": 15
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-09",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/cff61723f360884a0ca0b3d373715de5ec8d079e",
+    "issueNumber": 80332,
+    "mergedAt": "2026-07-10T14:39:31Z",
+    "baseCommit": "4472de41fdd43549ee5f2a865cf12f8e8924885f",
+    "promptSource": "issue",
+    "promptText": "reflect: extract potentially embedded reflect types before use\n\n### Go version\n\ngo version go1.26.4-X:nodwarf5 linux/amd64; 1.25, 1.26 and dev branch on `go.dev/play`\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOAMD64='v1'\nGOARCH='amd64'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/home/pitust/.cache/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/home/pitust/.config/go/env'\nGOEXE=''\nGOEXPERIMENT='nodwarf5'\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build4045048003=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/home/pitust/bs/poc/go.mod'\nGOMODCACHE='/home/pitust/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPATH='/home/pitust/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/usr/lib/go'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/home/pitust/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/usr/lib/go/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.26.4-X:nodwarf5'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nCode: https://go.dev/play/p/8UUAdr7Vizz\n\nThe reflect package widely trusts that exported methods from the reflect.Type interface correspond to a real type, while at the same time relying on it being represented by an rtype. This assumption is unsound when combined with the ability to shadow interface methods (even those with other private methods) by embedding the original definition of the interface.\n\n### What did you see happen?\n\nA crash:\n\n```\nunexpected fault address 0xdeadbeef\nfatal error: fault\n[signal SIGSEGV: segmentation violation code=0x1 addr=0xdeadbeef pc=0x48ba3f]\n\ngoroutine 1 gp=0x173d065161e0 m=0 mp=0x553480 [running]:\nruntime.throw({0x48c254?, 0x173d06526070?})\n\t/[redacted path]:1243 +0x48 fp=0x173d06586e30 sp=0x173d06586e00 pc=0x4776c8\nruntime.sigpanic()\n\t/[redacted path]:945 +0x285 fp=0x173d06586e90 sp=0x173d06586e30 pc=0x478b25\nmain.main()\n\t/[redacted path]:28 +0x1f fp=0x173d06586eb8 sp=0x173d06586e90 pc=0x48ba3f\nruntime.main()\n\t/[redacted path]:302 +0x407 fp=0x173d06586fe0 sp=0x173d06586eb8 pc=0x446247\nruntime.goexit({})\n\t/usr/local/go-faketime/src/runtime/asm_amd64.s:1264 +0x1 fp=0x173d06586fe8 sp=0x173d06586fe0 pc=0x47cce1\n```\n\n### What did you expect to see?\n\nA panic due to the incorrect type cast",
+    "groundTruthFiles": [
+      "src/reflect/all_test.go",
+      "src/reflect/makefunc.go",
+      "src/reflect/map.go",
+      "src/reflect/type.go",
+      "src/reflect/value.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/reflect/makefunc.go",
+      "src/reflect/map.go",
+      "src/reflect/type.go",
+      "src/reflect/value.go"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 67,
+      "deletions": 2
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-10",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/8931a196a1ea28c9d37a8ac1e1c5593d69465a65",
+    "issueNumber": 74451,
+    "mergedAt": "2026-05-16T20:50:53Z",
+    "baseCommit": "c83d55f69519f8cc633215287142f394d3b66087",
+    "promptSource": "issue",
+    "promptText": "cmd/go: link and clarify docs for GOCACHEPROG\n\nI'm developing a `GOCACHEPROG` implementation that should store compiler cache in S3-compatible storage. Recently we faced a strange issue with [golangci-lint](https://github.com/golangci/golangci-lint/issues/5909) running on a project that uses CGO. \n\nAfter investigation I found a root cause. Golangci-lint uses [packages.Load](https://pkg.go.dev/golang.org/x/tools/go/packages#Load) as a key function to inspect a project. Under the hood this function contains a [code](https://cs.opensource.google/go/x/tools/+/refs/tags/v0.34.0:[redacted path];l=548) that excludes files with non-`.go` extensions from `CompiledGoFiles` but does not exclude files without extensions. A comment to that code explicitly metions that files without extensions are cached objects. Issue has been solved by changing a naming scheme for files returned in `DiskPath` field from `/<storage_root>/<action_id>.data` to `/<storage_root>/<action_id>-data`.\n\nIt looks like some clarification should be added [here](https://[redacted path]#L134-L136) because I used this file as documentation during `GOCACHEPROG` helper development. Something like\n```go\ntype Response struct {\n\t// other fields\n\n\t// DiskPath is the absolute path on disk of the body corresponding to a\n\t// \"get\" (on cache hit) or \"put\" request's ActionID.\n        // DiskPath should not contain extension in filename.\n\tDiskPath string `json:\",omitempty\"`\n}\n```\n\nI've filed a blank issue becuse it's unclear for me which type to choose: it's not an actual bug but also it's not a language-changing proposal.",
+    "groundTruthFiles": [
+      "src/cmd/go/alldocs.go",
+      "src/cmd/go/internal/cacheprog/cacheprog.go",
+      "src/cmd/go/internal/help/helpdoc.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/go/alldocs.go",
+      "src/cmd/go/internal/cacheprog/cacheprog.go",
+      "src/cmd/go/internal/help/helpdoc.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 10,
+      "deletions": 0
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-11",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/50f76abc2693286ae66ce531a5a8d8582ea706b8",
+    "issueNumber": 79225,
+    "mergedAt": "2026-05-22T22:15:51Z",
+    "baseCommit": "40fd497af5a5eb360e63393d87b12622c6fc788e",
+    "promptSource": "issue",
+    "promptText": "crypto/x509: add ML-KEM support to PKIX/PKCS#8 parsing and marshaling\n\n### Proposal Details\n\nI propose adding support to `crypto/x509` for parsing and marshaling ML-KEM public and private keys according to [RFC 9935](https://datatracker.ietf.org/doc/rfc9935/).\n\nGo already provides `crypto/mlkem`, whose key types expose byte encodings for public keys and seed-based private keys. `crypto/x509` already provides APIs for marshaling and parsing PKIX public keys and PKCS#8 private keys. Adding ML-KEM support there allows `crypto/mlkem` keys to use the standard RFC 9935 encodings without requiring applications to implement their own ASN.1 wrappers. \n\nThis would extend the following existing key encoding APIs:\n\n`[redacted path]`\n- [x509.MarshalPKIXPublicKey](https://[redacted path]#L151)\n- [x509.ParsePKIXPublicKey](https://[redacted path]#L72)\n\n`[redacted path]`\n- [x509.MarshalPKCS8PrivateKey](https://[redacted path]#L106)\n- [x509.ParsePKCS8PrivateKey](https://[redacted path]#L38)\n\nThis proposal is limited to key encoding and decoding. It does not propose adding ML-KEM as a certificate signature algorithm, does not add TLS certificate authentication support, and does not add general ML-KEM certificate semantics.\n\n### Background\n\nRFC 9935 specifies the X.509/PKIX algorithm identifiers and key encodings for ML-KEM. The relevant OIDs are:\n\n- ML-KEM-768: `2.16.840.1.101.3.4.4.2`\n- ML-KEM-1024: `2.16.840.1.101.3.4.4.3`\n\nRFC 9935 also defines ML-KEM-512, but this proposal does not include it because `crypto/mlkem` does not currently expose ML-KEM-512.\n\n### Proposed Changes\n\nExtend `x509.MarshalPKIXPublicKey` to accept:\n* `*mlkem.EncapsulationKey768`\n* `*mlkem.EncapsulationKey1024`\n\nExtend `x509.ParsePKIXPublicKey` to return:\n* `*mlkem.EncapsulationKey768`\n* `*mlkem.EncapsulationKey1024`\n\nwhen the `SubjectPublicKeyInfo` algorithm identifier contains the corresponding RFC 9935 ML-KEM OID.\n\nExtend `x509.MarshalPKCS8PrivateKey` to accept:\n* `*mlkem.DecapsulationKey768`\n* `*mlkem.DecapsulationKey1024`\n\nExtend `x509.ParsePKCS8PrivateKey` to return:\n* `*mlkem.DecapsulationKey768`\n* `*mlkem.DecapsulationKey1024`\n\nwhen the `PrivateKeyInfo` private key algorithm identifier contains the corresponding RFC 9935 ML-KEM OID.\n\n#### Encoding Details\nThe `AlgorithmIdentifier` parameters for ML-KEM keys must be absent, as required by RFC 9935. Encodings that include parameters, including ASN.1 `NULL` parameters, should be rejected.\n\nFor public keys, the `SubjectPublicKeyInfo.subjectPublicKey` value is the raw ML-KEM public key bytes. Expected public key sizes are 1184 bytes for ML-KEM-768 and 1568 bytes for ML-KEM-1024.\n\nFor private keys, this proposal supports only the RFC 9935 seed private-key format. This aligns with the [Bytes](https://[redacted path]#L67) representation of the existing `crypto/mlkem` decapsulation key types:\n\n```asn1\nML-KEM-PrivateKey ::= CHOICE {\n    seed [0] OCTET STRING (SIZE (64))\n}\n```\n\n### Open Questions\n\n- Should `ParsePKCS8PrivateKey` accept the RFC 9935 expanded private-key forms for interoperability, or should Go initially support only seed private keys?\n\n/cc @golang/security",
+    "groundTruthFiles": [
+      "src/crypto/x509/parser.go",
+      "src/crypto/x509/pkcs8.go",
+      "src/crypto/x509/x509.go",
+      "src/crypto/x509/x509_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/crypto/x509/parser.go",
+      "src/crypto/x509/pkcs8.go",
+      "src/crypto/x509/x509.go"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 647,
+      "deletions": 7
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-12",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/69f60cd49a18bbb2cef2674fac4fc12de419a7ae",
+    "issueNumber": 63559,
+    "mergedAt": "2026-07-09T03:01:41Z",
+    "baseCommit": "54bae9bf84e4e045f46a523ecee0cae0747c6edb",
+    "promptSource": "issue",
+    "promptText": "cmd/go: use the resolved buildmode in build IDs and build info\n\n<!--\nPlease answer these questions before submitting your issue. Thanks!\n-->\n\n### What version of Go are you using (`go version`)?\n\n<pre>\n$ go version\ngo version go1.21.3 linux/amd64\n</pre>\n\n### Does this issue reproduce with the latest release?\n\nYes\n\n### What operating system and processor architecture are you using (`go env`)?\n\n<details><summary><code>go env</code> Output</summary><br><pre>\n$ go env\nGO111MODULE=''\nGOARCH='amd64'\nGOBIN=''\nGOCACHE='/home/capnspacehook/.cache/go-build'\nGOENV='/home/capnspacehook/.config/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFLAGS=''\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMODCACHE='/home/capnspacehook/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPATH='/home/capnspacehook/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/usr/local/go'\nGOSUMDB='sum.golang.org'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/usr/local/go/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.21.1'\nGCCGO='gccgo'\nGOAMD64='v3'\nAR='ar'\nCC='gcc'\nCXX='g++'\nCGO_ENABLED='1'\nGOMOD=''\nGOWORK=''\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nPKG_CONFIG='pkg-config'\nGOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build3246179384=/tmp/go-build -gno-record-gcc-switches'\n</pre></details>\n\n### What did you do?\n\n<!--\nIf possible, provide a recipe for reproducing the error.\nA complete runnable program is good.\nA link on go.dev/play is best.\n-->\n\nBuilt two binaries from identical source code, passing `-buildmode=default` to the first and `-buildmode=exe` to the second.\n\n### What did you expect to see?\n\nBoth binaries should be identical and have the same hash.\n\n### What did you see instead?\n\nThe binaries hashes differed, though using `xbindiff` showed that the build ID was the only difference between them. It seems that the buildmode that is actually used is included in binaries build information (`exe` in both cases), but the exact value of `-buildmode` as passed to `go build` is used when creating the build ID. To make reproducing binaries easier I think the same buildmode value that is used in the embedded build information should be used when creating the build ID.\n\nCurrently it can be very difficult to tell what value of `-buildmode` was passed at build time when you only have a Go binary and no information on its build process. This change would make it easier to reproduce Go binaries using the embedded build information as a guide.",
+    "groundTruthFiles": [
+      "src/cmd/go/internal/load/pkg.go",
+      "src/cmd/go/internal/work/exec.go",
+      "src/cmd/go/scriptconds_test.go",
+      "src/cmd/go/testdata/script/README",
+      "src/cmd/go/testdata/script/build_buildmode_default_reproducible.txt",
+      "src/cmd/go/testdata/script/version.txt"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/go/internal/load/pkg.go",
+      "src/cmd/go/internal/work/exec.go",
+      "src/cmd/go/testdata/script/README"
+    ],
+    "diffStat": {
+      "files": 6,
+      "additions": 63,
+      "deletions": 3
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-13",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/b32177443d994a9d1c2fac7fb8de9b4c84e3cffe",
+    "issueNumber": 79687,
+    "mergedAt": "2026-05-27T03:25:44Z",
+    "baseCommit": "9e53e2e2ccbb272bca52f9f672689fd8893805a5",
+    "promptSource": "issue",
+    "promptText": "go/types, types2: first argument to copy must never be nil\n\n### Go version\n\ngo version go1.26.2 darwin/arm64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='clang'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='clang++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOARCH='arm64'\nGOARM64='v8.0'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/Users/vlence/Library/Caches/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/Users/vlence/Library/Application Support/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -arch arm64 -pthread -fno-caret-diagnostics -Qunused-arguments -fmessage-length=0 -ffile-prefix-map=/var/folders/zq/k60jwmpx4xd4rn526s8912p00000gn/T/go-build30716910=/tmp/go-build -gno-record-gcc-switches -fno-common'\nGOHOSTARCH='arm64'\nGOHOSTOS='darwin'\nGOINSECURE=''\nGOMOD='/dev/null'\nGOMODCACHE='/Users/vlence/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='darwin'\nGOPATH='/Users/vlence/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/usr/local/go'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/Users/vlence/Library/Application Support/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/usr/local/go/pkg/tool/darwin_arm64'\nGOVCS=''\nGOVERSION='go1.26.2'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nI just want to copy some raw bytes that I read from a SQL database.\n\nHere's [a link to go.dev/play with the failing program](https://go.dev/play/p/We957m-iDx9). The source is reproduced below for convenience.\n\n```go\npackage main\n\nimport \"database/sql\"\n\nfunc main() {\n\tvar raw sql.RawBytes\n\n\tcopy(nil, raw)\n}\n```\n\n### What did you see happen?\n\nI ran the build command and received the following error message.\n\n```\n# command-line-arguments\n<unknown line number>: internal compiler error: panic: interface conversion: syntax.Type is *types2.Basic, not *types2.Slice\n\nPlease file a bug report including a short program that triggers the error.\nhttps://go.dev/issue/new\n```\n\n### What did you expect to see?\n\nSuccessful compilation",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/types2/builtins.go",
+      "src/go/types/builtins.go",
+      "src/internal/types/testdata/fixedbugs/issue79687.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/types2/builtins.go",
+      "src/go/types/builtins.go",
+      "src/internal/types/testdata/fixedbugs/issue79687.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 39,
+      "deletions": 14
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-14",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/c7e6da5ca59645de42e5d28829ff37452fce16ca",
+    "issueNumber": 79019,
+    "mergedAt": "2026-04-29T14:10:29Z",
+    "baseCommit": "47d5295532fcf7080db632a2319cc287631bb63e",
+    "promptSource": "issue",
+    "promptText": "os: notify testlog from (*File).Chdir\n\n### Go version\n\ngo version go1.27-devel_a3f569adee 2026-04-28 linux/amd64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOAMD64='v4'\nGOARCH='amd64'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/home/mvdan/.cache/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/home/mvdan/.config/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build2037079810=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/dev/null'\nGOMODCACHE='/home/mvdan/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPATH='/home/mvdan/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/home/mvdan/tip'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='on'\nGOTELEMETRYDIR='/home/mvdan/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='local'\nGOTOOLDIR='/home/mvdan/tip/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.27-devel_a3f569adee 2026-04-28 14:51:38 -0700'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nRun a package whose tests use `testing.T.Chdir`, alongside another test in the same package that reads a file via a relative path. The relative-path file is then modified between `go test` invocations.\n\n```\n# We sleep for more than 2s to exceed cmd/go's modTimeCutoff,\n# otherwise it refuses to save anything into the test cache.\nexec sleep 3\n\n# First run: populates the test cache with a PASS.\ngo test ./pkg\nstdout '^ok'\n! stdout 'cached'\n\n# Verify the cache hits when nothing changes.\ngo test ./pkg\nstdout 'cached'\n\n# Modify the testdata file that TestB reads.\ncp pkg/testdata/input.txt.modified pkg/testdata/input.txt\n\n# We should now get a cache miss again.\ngo test ./pkg\n! stdout 'cached'\n\n-- go.mod --\nmodule test\n\ngo 1.24\n-- pkg/subdir/.keep --\n-- pkg/testdata/input.txt --\noriginal\n-- pkg/testdata/input.txt.modified --\nMODIFIED\n-- [redacted path] --\npackage pkg\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestA(t *testing.T) { t.Chdir(\"subdir\") }\nfunc TestB(t *testing.T) { os.ReadFile(\"testdata/input.txt\") }\n```\n\n### What did you see happen?\n\nThe third `go test ./pkg` reports `(cached)` even though `pkg/testdata/input.txt` was modified between the second and third runs.\n\n```\n# First run: populates the test cache with a PASS. (0.149s)\n> go test ./pkg\n[stdout]\nok  \ttest/pkg\t0.002s\n\n> stdout '^ok'\n> ! stdout 'cached'\n# Verify the cache hits when nothing changes. (0.044s)\n> go test ./pkg\n[stdout]\nok  \ttest/pkg\t(cached)\n\n> stdout 'cached'\n# Modify the testdata file that TestB reads. (0.000s)\n> cp pkg/testdata/input.txt.modified pkg/testdata/input.txt\n# We should now get a cache miss again. (0.043s)\n> go test ./pkg\n[stdout]\nok  \ttest/pkg\t(cached)\n\n> ! stdout 'cached'\nFAIL: repro-tchdir-cache.txtar:19: unexpected match for `cached` found in stdout: cached\n```\n\n### What did you expect to see?\n\nThe third run should be a cache miss and re-run `TestB`, since `TestB` reads `testdata/input.txt` and that file changed.",
+    "groundTruthFiles": [
+      "src/os/file_plan9.go",
+      "src/os/file_posix.go",
+      "src/os/os_test.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/os/file_plan9.go",
+      "src/os/file_posix.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 61,
+      "deletions": 0
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-15",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/a7ea4a7ecd25b4ab2949d501e02caefae5b27758",
+    "issueNumber": 70478,
+    "mergedAt": "2026-04-30T19:24:38Z",
+    "baseCommit": "b8246db0c3cf0cc5847e2e2d3cba29c56db678f5",
+    "promptSource": "issue",
+    "promptText": "cmd/compile/internal/syntax: resolve //line filenames relative to source directory\n\n**Background**: generated Go source files may contain //line directives that relate each line of Go source to the line of some other file from which it was generated. If the file named by the line directive is a relative path, cmd/compile currently interprets it like any other relative path, that is, relative to its own os.Getwd. This demands that the tool that generated the //line directive has the same working directory as the compiler (e.g. GOROOT/src), or that it creates the line directive in anticipation of the consuming process having (say) GOROOT/src as its working directory.\n\nBy contrast, go/scanner takes a different approach: it interprets relative line directives relative to the scanned file's directory. So, if it encounters the line directive `//line a.yacc:1` in a file named `[redacted path]`, the relative line directive is resolved as `a/a.yacc`. (In March 2018 go/scanner was changed to resemble the compiler in [CL 100235](https://go.dev/cl/100235), but this was reverted in August 2018 by [CL 127658](https://go.dev/cl/127658).)\n\nThe difference in behavior is easily observed by introducing a dummy line directive with a compiler error into an arbitrary Go source file. In this case, we'll append a relative reference from [redacted path] to its README.md file:\n\n```diff\nxtools$ git diff",
+    "groundTruthFiles": [
+      "doc/next/5-toolchain.md",
+      "src/cmd/compile/doc.go",
+      "src/cmd/compile/internal/syntax/parser.go",
+      "src/cmd/compile/internal/syntax/parser_test.go",
+      "src/cmd/go/testdata/script/build_line_directive_relative.txt",
+      "src/cmd/internal/testdir/testdir_test.go",
+      "test/fixedbugs/issue18149.go",
+      "test/fixedbugs/issue22660.go",
+      "test/fixedbugs/issue22662.go",
+      "test/fixedbugs/issue22662b.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/doc.go",
+      "src/cmd/compile/internal/syntax/parser.go"
+    ],
+    "diffStat": {
+      "files": 10,
+      "additions": 190,
+      "deletions": 13
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-16",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/f4d1304904aadf0fa5281b1ede5274a238824762",
+    "issueNumber": 79186,
+    "mergedAt": "2026-05-04T21:38:34Z",
+    "baseCommit": "35e6f583ff0da0e55d063525397d4119a472f5ef",
+    "promptSource": "issue",
+    "promptText": "cmd/compile,sync/atomic: make Add And & Or SQCST on PPC64\n\n### Go version\n\ngo version go1.27-devel_3b5954c634 linux/ppc64le\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOARCH='ppc64le'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/home/user/.cache/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/home/user/.config/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build438762286=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='ppc64le'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/dev/null'\nGOMODCACHE='/home/user/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPATH='/home/user/go'\nGOPPC64='power8'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/home/user/golang/godevel'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/home/user/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='auto'\nGOTOOLDIR='/home/user/golang/godevel/pkg/tool/linux_ppc64le'\nGOVCS=''\nGOVERSION='go1.27-devel_5bb6d165f0 Tue Apr 28 18:11:27 2026 -0700'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nI ran the following commands to run the test and reproduce the issue across multiple runs:\n\n```\nexport GOMAXPROCS=2\ngo test -v -count=50 -run TestRWMutexMap\n```\nHere is the standalone reproducer used in rwmutex_map_test.go:\n\n```\npackage repro\n\nimport (\n\t\"sync\"\n\t\"testing\"\n)\n\ntype M struct {\n\tmu sync.RWMutex\n\tm  map[int]int\n}\n\nfunc NewM() *M {\n\treturn &M{m: make(map[int]int)}\n}\n\nfunc (x *M) Get(k int) (int, bool) {\n\tx.mu.RLock()\n\tv, ok := x.m[k]\n\tx.mu.RUnlock()\n\treturn v, ok\n}\n\nfunc (x *M) Set(k, v int) {\n\tx.mu.Lock()\n\tx.m[k] = v\n\tx.mu.Unlock()\n}\n\nfunc TestRWMutexMap(t *testing.T) {\n\tx := NewM()\n\n\tconst goroutines = 256\n\tconst iters = 200000\n\n\tvar wg sync.WaitGroup\n\twg.Add(goroutines)\n\n\tfor g := 0; g < goroutines; g++ {\n\t\tgo func(id int) {\n\t\t\tdefer wg.Done()\n\t\t\tfor i := 0; i < iters; i++ {\n\t\t\t\tk := (id + i) & 15\n\t\t\t\tif _, ok := x.Get(k); !ok {\n\t\t\t\t\tx.Set(k, i)\n\t\t\t\t} else if i&7 == 0 {\n\t\t\t\t\tx.Set(k, i)\n\t\t\t\t}\n\t\t\t}\n\t\t}(g)\n\t}\n\n\twg.Wait()\n}\n```\n\n### What did you see happen?\n\nIntermittent failures trigger the following fatal error:\n\n```\nfatal error: concurrent map read and map write\n\ninternal/runtime/maps.fatal\nrepro.(*M).Get\nrwmutex_map_test.go:19\n```\n\n\n\n### What did you expect to see?\n\nThe test should pass. sync.RWMutex should properly prevent concurrent map read/write conditions.\n\n**Additional context**\nReplacing `sync.RWMutex` with `sync.Mutex` eliminates the failure in my runs under the same workload.\n\n```\n// ...\ntype M struct {\n\tmu sync.Mutex\n\tm  map[int]int\n}\n\nfunc (x *M) Get(k int) (int, bool) {\n\tx.mu.Lock()\n\tv, ok := x.m[k]\n\tx.mu.Unlock()\n\treturn v, ok\n}\n// ...\n```\n\n**Results:** The test passes consistently. No failures were observed under the same workload.\n\n**Environment Observations:**\n\nReproduced on POWER8 and POWER9 (ppc64le).\n\nNot reproduced on POWER10 (ppc64le).\n\n**Additional Notes:**\n\nThe issue only reproduces when GOMAXPROCS > 1.\n\nIt does not reproduce with GOMAXPROCS = 1.\n\nIt does not reproduce under -race (likely due to additional synchronization and timing changes).\n\nThis issue was initially observed in real workloads (Kubernetes expiring cache tests) where replacing RWMutex with Mutex eliminated test flakes.",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/ppc64/ssa.go",
+      "src/internal/runtime/atomic/atomic_ppc64x.s",
+      "test/fixedbugs/issue79186.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/ppc64/ssa.go",
+      "src/internal/runtime/atomic/atomic_ppc64x.s"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 92,
+      "deletions": 4
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-17",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/a81b20a431ce41417f7758929a2962d95a6a9453",
+    "issueNumber": 78557,
+    "mergedAt": "2026-05-20T16:17:18Z",
+    "baseCommit": "015343854b5d9e2829481df30dbcae2ca6682d25",
+    "promptSource": "issue",
+    "promptText": "crypto/internal/fips140deps/time: always use unbubbled monotonic clock\n\n### Go version\n\ngo version go1.27-devel_3b5954c634 Mon Apr 6 19:36:35 2026 -0700 darwin/arm64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='clang'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='clang++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOARCH='arm64'\nGOARM64='v8.0'\nGOAUTH='netrc'\nGOBIN=''\nGOCACHE='/Users/qmuntaldiaz/Library/Caches/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/Users/qmuntaldiaz/Library/Application Support/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -arch arm64 -pthread -fno-caret-diagnostics -Qunused-arguments -fmessage-length=0 -ffile-prefix-map=/var/folders/6_/bk27w0c510ld88800_hfj6j00000gn/T/go-build1031004494=/tmp/go-build -gno-record-gcc-switches -fno-common'\nGOHOSTARCH='arm64'\nGOHOSTOS='darwin'\nGOINSECURE=''\nGOMOD='/Users/qmuntaldiaz/code/golang-go/src/go.mod'\nGOMODCACHE='/Users/qmuntaldiaz/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='darwin'\nGOPATH='/Users/qmuntaldiaz/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/Users/qmuntaldiaz/code/golang-go'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='on'\nGOTELEMETRYDIR='/Users/qmuntaldiaz/Library/Application Support/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='local'\nGOTOOLDIR='/Users/qmuntaldiaz/code/golang-go/pkg/tool/darwin_arm64'\nGOVCS=''\nGOVERSION='go1.27-devel_3b5954c634 Mon Apr 6 19:36:35 2026 -0700'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\n`GODEBUG=fips140=on go test -run TestServerPingSent ./net/http/internal/http2`\n\n### What did you see happen?\n\n```\nGODEBUG=fips140=on go test -run TestServerPingSent ./net/http/internal/http2\npanic: fips140/drbg: failed to obtain initial entropy [recovered, repanicked]\n\ngoroutine 38 [running, synctest bubble 1]:\ntesting.tRunner.func1.2({0x10488d990, 0x45f65b59baf0})\n        /[redacted path]:2127 +0x1a0\ntesting.tRunner.func1()\n        /[redacted path]:2130 +0x324\npanic({0x10488d990?, 0x45f65b59baf0?})\n        /[redacted path]:860 +0x134\ncrypto/internal/fips140/drbg.getEntropy()\n        /[redacted path]:43 +0xf8\ncrypto/internal/fips140/drbg.init.func1()\n        /[redacted path]:57 +0x1c\nsync.(*Pool).Get(0x10494d040)\n        /[redacted path]:156 +0xa8\ncrypto/internal/fips140/drbg.Read({0x45f65b5ca9e0, 0x20, 0x20})\n        /[redacted path]:89 +0x90\ncrypto/internal/rand.reader.Read(...)\n        /[redacted path]:29\nio.ReadAtLeast({0x1048e4cf0, 0x1049754c0}, {0x45f65b5ca9e0, 0x20, 0x20}, 0x20)\n        /[redacted path]:335 +0x90\nio.ReadFull(...)\n        /[redacted path]:354\ncrypto/tls.(*Conn).makeClientHello(0x45f65b5ad188)\n        /[redacted path]:104 +0x3f8\ncrypto/tls.(*Conn).clientHandshake(0x45f65b5ad188, {0x1048e6818, 0x45f65b5b2280})\n        /[redacted path]:231 +0x74\ncrypto/tls.(*Conn).handshakeContext(0x45f65b5ad188, {0x1048e6738, 0x1049754c0})\n        /[redacted path]:1562 +0x2b0\ncrypto/tls.(*Conn).HandshakeContext(...)\n        /[redacted path]:1516\ncrypto/tls.(*Conn).Handshake(...)\n        /[redacted path]:1500\nnet/http/internal/http2_test.newServerTester({0x1048e7c38, 0x45f65b5e66c8}, 0x1048e9300, {0x45f65b51cf10, 0x1, 0x104485c0c?})\n        /[redacted path]:272 +0xb7c\nnet/http/internal/http2_test.testServerPingSent({0x1048e7c38, 0x45f65b5e66c8})\n        /[redacted path]:4530 +0x4c\nnet/http/internal/http2_test.synctestTest.func1(0x45f65b5e66c8)\n        /[redacted path]:16 +0x48\ntesting.tRunner(0x45f65b5e66c8, 0x45f65b59b310)\n        /[redacted path]:2189 +0xcc\ncreated by testing/synctest.testingSynctestTest in goroutine 37\n        /[redacted path]:2303 +0x218\nFAIL    net/http/internal/http2 0.530s\nFAIL\n```\n\n### What did you expect to see?\n\nTest passed.",
+    "groundTruthFiles": [
+      "src/crypto/internal/fips140deps/time/time.go",
+      "src/crypto/rand/rand_test.go",
+      "src/runtime/time.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/crypto/internal/fips140deps/time/time.go",
+      "src/runtime/time.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 22,
+      "deletions": 4
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-18",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/233f2ba9b2ab00735d9d7c1f694a3afeaf5ec470",
+    "issueNumber": 79535,
+    "mergedAt": "2026-05-21T08:04:34Z",
+    "baseCommit": "3a92cb4958cdc5bf4263a0a72ffe2f719696364f",
+    "promptSource": "issue",
+    "promptText": "cmd/go: return non-zero when go tool is interrupted\n\nI got tired of waiting for all.bash to finish the tests (and one had failed already anyway) so I typed ^C but then it still printed the final banner and exited with a successful status. If the tests are interrupted then dist test should exit non-zero and then all.bash should also exit non-zero. Looking at the scripts I don't see what is wrong. But this is a critical thing to fix. If tests fail then all.bash must not succeed!\n\n```\nok  \tnet/internal/socktest\t1.492s\nok  \tnet/mail\t1.649s\nok  \tnet/netip\t2.227s\n--- FAIL: TestGobError (7.79s)\n    client_test.go:61: expected `reading body unexpected EOF', got dial tcp 127.0.0.1:59866: connect: operation timed out\n2026/05/20 09:47:36 Test RPC server listening on 127.0.0.1:59912\n2026/05/20 09:47:46 Test HTTP RPC server listening on 127.0.0.1:59930\n2026/05/20 09:47:46 NewServer test RPC server listening on 127.0.0.1:59932\n2026/05/20 09:47:46 rpc.Register: type ReplyNotPointer has no exported methods of suitable type\n2026/05/20 09:47:46 rpc.Register: type ArgNotPublic has no exported methods of suitable type\n2026/05/20 09:47:46 rpc.Register: type ReplyNotPublic has no exported methods of suitable type\n2026/05/20 09:47:46 rpc.Register: type NeedsPtrType has no exported methods of suitable type (hint: pass a pointer to value of that type)\n2026/05/20 09:47:46 rpc.Serve: accept:accept tcp 127.0.0.1:59940: use of closed network connection\nFAIL\nFAIL\tnet/rpc\t19.016s\nok  \tnet/rpc/jsonrpc\t1.832s\nok  \tnet/smtp\t1.535s\nok  \tnet/textproto\t1.534s\nok  \tnet/url\t1.546s\nok  \tos\t25.309s\nok  \tos/exec\t1.199s\nok  \tos/exec/internal/fdtest\t0.780s\n^Cgo tool dist: signal: interrupt\n---\nInstalled Go for darwin/arm64 in /Users/rsc/ogo\nInstalled commands in /Users/rsc/ogo/bin\n*** You need to add /Users/rsc/ogo/bin to your PATH.\n% \n```",
+    "groundTruthFiles": [
+      "src/cmd/go/internal/base/base.go",
+      "src/cmd/go/internal/tool/tool.go",
+      "src/cmd/go/testdata/script/tool_signal_exit.txt"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/go/internal/base/base.go",
+      "src/cmd/go/internal/tool/tool.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 39,
+      "deletions": 1
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-19",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/0607ffa8e9bd17e112e13238ad309985f3ca3b9b",
+    "issueNumber": 79804,
+    "mergedAt": "2026-06-03T22:25:26Z",
+    "baseCommit": "7239eead280fdf78b47a37d7df218d5331155c17",
+    "promptSource": "issue",
+    "promptText": "syscall: add //go:norace to rawSyscall on darwin\n\n### Go version\n\ngo1.26.4 darwin/arm64 (GOTOOLCHAIN resolves to go1.26.3 from Homebrew)\n\n### Output of `go env` in your module/workspace\n\n```\nAR='ar'\nCC='cc'\nCGO_ENABLED='1'\nGOARCH='arm64'\nGOHOSTARCH='arm64'\nGOHOSTOS='darwin'\nGOOS='darwin'\nGOROOT='/opt/homebrew/Cellar/go/1.26.3/libexec'\nGOVERSION='go1.26.3'\n```\n\n### What did you do?\n\nRan concurrent Go tests that spawn child processes via `os/exec` while `net/http/httptest` TLS servers are active, with `-race` enabled on darwin/arm64.\n\nMinimal reproducer (no third-party dependencies, pure stdlib):\n\n```go\n// repro_test.go\npackage repro\n\nimport (\n\t\"fmt\"\n\t\"io\"\n\t\"net/http\"\n\t\"net/http/httptest\"\n\t\"os/exec\"\n\t\"testing\"\n\t_ \"crypto/x509\"\n\t_ \"net\"\n)\n\nfunc makeTest(i int) func(t *testing.T) {\n\treturn func(t *testing.T) {\n\t\tt.Parallel()\n\t\tsrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\t\tfmt.Fprintf(w, `{\"id\": %d}`, i)\n\t\t}))\n\t\tdefer srv.Close()\n\t\tclient := srv.Client()\n\t\tfor k := 0; k < 5; k++ {\n\t\t\tresp, _ := client.Get(srv.URL)\n\t\t\tif resp != nil {\n\t\t\t\tio.ReadAll(resp.Body)\n\t\t\t\tresp.Body.Close()\n\t\t\t}\n\t\t}\n\t\tfor j := 0; j < 30; j++ {\n\t\t\tcmd := exec.Command(\"go\", \"version\")\n\t\t\tif out, err := cmd.CombinedOutput(); err != nil {\n\t\t\t\tt.Errorf(\"exec %d: %v (%s)\", j, err, out)\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\nfunc TestP00(t *testing.T) { makeTest(0)(t) }\nfunc TestP01(t *testing.T) { makeTest(1)(t) }\nfunc TestP02(t *testing.T) { makeTest(2)(t) }\nfunc TestP03(t *testing.T) { makeTest(3)(t) }\nfunc TestP04(t *testing.T) { makeTest(4)(t) }\nfunc TestP05(t *testing.T) { makeTest(5)(t) }\nfunc TestP06(t *testing.T) { makeTest(6)(t) }\nfunc TestP07(t *testing.T) { makeTest(7)(t) }\nfunc TestP08(t *testing.T) { makeTest(8)(t) }\nfunc TestP09(t *testing.T) { makeTest(9)(t) }\n```\n\nTo reproduce, create 10 copies of this file in separate packages (`pkg01/` through `pkg10/`, adjusting the package name) and run:\n\n```\ngo test -count=5 -race -parallel=100 ./pkg*/\n```\n\nThe crash is intermittent; it occurs roughly 1 in 10 runs.\n\n### What did you expect to see?\n\nAll tests pass.\n\n### What did you see instead?\n\nIntermittent SIGSEGV:\n\n```\n--- FAIL: TestP08 (3.12s)\n    repro_test.go:54: exec 26 failed: signal: segmentation fault (output: )\nFAIL\n```\n\nmacOS generates a crash report with this key annotation:\n\n```json\n\"asi\": {\"libsystem_c.dylib\": [\"crashed on child side of fork pre-exec\"]}\n\"exception\": {\"type\": \"EXC_BAD_ACCESS\", \"signal\": \"SIGSEGV\", \"subtype\": \"KERN_INVALID_ADDRESS at 0x0000000000000008\"}\n```\n\nThe crash occurs in the forked child process before `exec()` replaces it, i.e. it is in the Go runtime's fork/exec path, not in the child binary.\n\n### Additional observations\n\n- **Requires `-race`**: 0 crashes in 10 runs without `-race`; ~2 in 5 with `-race`.\n- **`MallocNanoZone=0` does not help**: This is not the same issue as #49138.\n- **darwin/arm64 specific**: macOS 26.5.1 (25F80), Apple Silicon (Mac17,8).\n- **Crash address is deterministic**: Always `0x8` (nil pointer dereference at struct offset 8). The `instructionByteStream` at the crash point is identical across different test binaries and runs.\n- **Binary size does not matter**: The crash reproduces with both a small stdlib-only test binary (~12MB) and a larger one with third-party dependencies (~40MB).\n\n<details>\n<summary>Full macOS crash report (.ips)</summary>\n\n```json\n{\"app_name\":\"pkg02.test\",\"timestamp\":\"2026-06-03 06:25:22.00 -0700\",\"app_version\":\"\",\"slice_uuid\":\"...\",\"build_version\":\"\",\"platform\":1,\"bug_type\":\"309\",\"os_version\":\"macOS 26.5.1 (25F80)\",\"name\":\"pkg02.test\"}\n{\n  \"cpuType\": \"ARM-64\",\n  \"procName\": \"pkg02.test\",\n  \"parentProc\": \"pkg02.test\",\n  \"exception\": {\n    \"type\": \"EXC_BAD_ACCESS\",\n    \"signal\": \"SIGSEGV\",\n    \"subtype\": \"KERN_INVALID_ADDRESS at 0x0000000000000008\"\n  },\n  \"termination\": {\"indicator\": \"Segmentation fault: 11\"},\n  \"asi\": {\"libsystem_c.dylib\": [\"crashed on child side of fork pre-exec\"]},\n  \"faultingThread\": 0\n}\n```\n\n</details>",
+    "groundTruthFiles": [
+      "src/syscall/exec_libc2.go",
+      "src/syscall/syscall_darwin.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/syscall/exec_libc2.go",
+      "src/syscall/syscall_darwin.go"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 25,
+      "deletions": 2
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  },
+  {
+    "id": "loc-go-20",
+    "family": "localization",
+    "repo": "golang/go",
+    "prNumber": null,
+    "prUrl": "https://github.com/golang/go/commit/9f9476d09b8194c07519e55b5dbc733a446b12ff",
+    "issueNumber": 79887,
+    "mergedAt": "2026-06-07T02:55:24Z",
+    "baseCommit": "ea05c829aa728dd83aedd9921b4ac3448b8f0fef",
+    "promptSource": "issue",
+    "promptText": "cmd/compile: add the ability to eat InvertFlags to ADCQ and SBBQ\n\n### Go version\n\ngo version go1.27-devel_35e6f583ff Fri Jun 5 19:04:53 2026 -0700 linux/amd64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nAR='ar'\nCC='gcc'\nCGO_CFLAGS='-O2 -g'\nCGO_CPPFLAGS=''\nCGO_CXXFLAGS='-O2 -g'\nCGO_ENABLED='1'\nCGO_FFLAGS='-O2 -g'\nCGO_LDFLAGS='-O2 -g'\nCXX='g++'\nGCCGO='gccgo'\nGO111MODULE=''\nGOAMD64='v3'\nGOARCH='amd64'\nGOAUTH='netrc'\nGOBIN='/home/hugo/go/bin'\nGOCACHE='/tmp/go-build'\nGOCACHEPROG=''\nGODEBUG=''\nGOENV='/home/hugo/.config/go/env'\nGOEXE=''\nGOEXPERIMENT=''\nGOFIPS140='off'\nGOFLAGS=''\nGOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build1366802342=/tmp/go-build -gno-record-gcc-switches'\nGOHOSTARCH='amd64'\nGOHOSTOS='linux'\nGOINSECURE=''\nGOMOD='/home/hugo/k/go/src/go.mod'\nGOMODCACHE='/home/hugo/go/pkg/mod'\nGONOPROXY=''\nGONOSUMDB=''\nGOOS='linux'\nGOPACKAGESDRIVER=''\nGOPATH='/home/hugo/go'\nGOPRIVATE=''\nGOPROXY='https://proxy.golang.org,direct'\nGOROOT='/home/hugo/k/go'\nGOSUMDB='sum.golang.org'\nGOTELEMETRY='local'\nGOTELEMETRYDIR='/home/hugo/.config/go/telemetry'\nGOTMPDIR=''\nGOTOOLCHAIN='local'\nGOTOOLDIR='/home/hugo/k/go/pkg/tool/linux_amd64'\nGOVCS=''\nGOVERSION='go1.27-devel_35e6f583ff Fri Jun 5 19:04:53 2026 -0700'\nGOWORK=''\nPKG_CONFIG='pkg-config'\n```\n\n### What did you do?\n\nRun:\n```go\npackage main\n\nimport \"math/bits\"\n\n//go:noinline\nfunc f(p, q, x, y uint64) uint64 {\n\tc := uint64(0)\n\tif p < q {\n\t\tc = 1\n\t}\n\ts, _ := bits.Sub64(x, y, c)\n\treturn s\n}\n\nfunc main() {\n\tgot := f(1, 2, 10, 3)\n\tprintln(got)\n\tif got != 6 {\n\t\tpanic(\"wrong result\")\n\t}\n}\n```\nOr run:\n```go\npackage main\n\nimport \"math/bits\"\n\n//go:noinline\nfunc f(p, q, x, y uint64) uint64 {\n\tc := uint64(0)\n\tif p < q {\n\t\tc = 1\n\t}\n\ts, _ := bits.Add64(x, y, c)\n\treturn s\n}\n\nfunc main() {\n\tgot := f(1, 2, 10, 20)\n\tprintln(got)\n\tif got != 31 {\n\t\tpanic(\"wrong result\")\n\t}\n}\n```\n\n### What did you see happen?\n\n```\n# command-line-arguments\n/[redacted path]:8:7: internal compiler error: 'f': InvertFlags should never make it to codegen v17 = InvertFlags <flags> v16\n\ngoroutine 11 [running]:\nruntime/debug.Stack()\n\t/[redacted path]:26 +0x5e\ncmd/compile/internal/base.FatalfAt({0x48e86db8?, 0x3b1f?}, {0x3b1f489d8900, 0x34}, {0x3b1f489ec640, 0x2, 0x2})\n\t/[redacted path]:232 +0x18b\ncmd/compile/internal/base.Fatalf(...)\n\t/[redacted path]:197\ncmd/compile/internal/ssagen.(*ssafn).Fatalf(0x8?, {0x1993950?, 0x0?}, {0x1096406, 0x2e}, {0x3b1f489f2c10, 0x1, 0x3b1f489f2c10?})\n\t/[redacted path]:8017 +0x171\ncmd/compile/internal/ssa.(*Value).Fatalf(0x3b1f4857c8e0?, {0x1096406?, 0x0?}, {0x3b1f489f2c10?, 0x1a4f9a8?, 0x0?})\n\t/[redacted path]:478 +0x52\ncmd/compile/internal/amd64.ssaGenValue(0x3b1f489f4d20, 0x3b1f48a4e520)\n\t/[redacted path]:1592 +0x3ca7\ncmd/compile/internal/ssagen.genssa(0x3b1f486e81c0, 0x3b1f489e1500)\n\t/[redacted path]:7152 +0x1dff\ncmd/compile/internal/ssagen.Compile(0x3b1f48944640, 0x1, 0xf72498?)\n\t/[redacted path]:314 +0x4c5\n[redacted path]ompileFunctions.func2()\n\t/[redacted path]:177 +0x85\ncreated by [redacted path]ompileFunctions in goroutine 1\n\t/[redacted path]:163 +0xdc\n```\n\n### What did you expect to see?\n\nNothing",
+    "groundTruthFiles": [
+      "src/cmd/compile/internal/ssa/_gen/AMD64.rules",
+      "src/cmd/compile/internal/ssa/rewriteAMD64.go",
+      "test/fixedbugs/issue79887.go"
+    ],
+    "groundTruthCoreFiles": [
+      "src/cmd/compile/internal/ssa/rewriteAMD64.go"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 129,
+      "deletions": 0
+    },
+    "flags": [
+      "mirror-commit",
+      "issue-linked",
+      "includes-generated"
+    ],
+    "notes": "golang/go is a Gerrit mirror; this instance uses a self-contained merged mirror commit, not a GitHub PR."
+  }
+]

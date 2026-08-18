@@ -1,0 +1,95 @@
+[
+  {
+    "id": "loc-fastify-01",
+    "family": "localization",
+    "repo": "fastify/fastify",
+    "prNumber": 6746,
+    "prUrl": "https://github.com/fastify/fastify/pull/6746",
+    "issueNumber": null,
+    "mergedAt": "2026-06-07T13:19:47Z",
+    "baseCommit": "66128b035165f49c6eb62c3de231a5a393cf775a",
+    "promptSource": "pr-body",
+    "promptText": "fix: chunk large HTTP/2 buffer replies\n\nChunk large non-stream HTTP/2 payload writes to avoid poisoning the session after cancellation.\n\nUser-provided streams remain unmodified; documentation should note that applications should chunk large stream emissions.",
+    "groundTruthFiles": [
+      "docs/Reference/Reply.md",
+      "lib/reply.js"
+    ],
+    "derivedFrom": "pr-fastify-01",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-fastify-02",
+    "family": "localization",
+    "repo": "fastify/fastify",
+    "prNumber": 6753,
+    "prUrl": "https://github.com/fastify/fastify/pull/6753",
+    "issueNumber": null,
+    "mergedAt": "2026-06-28T07:45:40Z",
+    "baseCommit": "4d9f5b41b1a7318ef44e4930f54f7f5fbe22c1b4",
+    "promptSource": "pr-body",
+    "promptText": "fix: hasRequestDecorator/hasReplyDecorator misses constructor-assigned built-in properties\n\n## What\n\n`hasRequestDecorator` and `hasReplyDecorator` only check the constructor prototype and the decorator props list. But several core properties — `req.id`, `req.params`, `req.raw`, `req.query`, `req.log`, `req.body`, `reply.raw`, `reply.request`, `reply.log` — are assigned directly in the `Request` and `Reply` constructors, not on their prototypes.\n\nThis means:\n\n```js\nfastify.hasRequestDecorator('id')   // returns false (wrong)\nfastify.decorateRequest('id', null) // silently succeeds (wrong)\n// then at request time:\n// TypeError: Cannot set property id... or req.id is null\n```\n\n## Root cause\n\n`checkRequestExistence` and `decorateConstructor` in `lib/decorate.js` use `Object.hasOwn(prototype, name)` and `name in prototype`. Properties set in the constructor body are never on the prototype, so these checks miss them.\n\nAll 52 existing decorator tests pass. Six new node:test tests cover the bug and the fix.",
+    "groundTruthFiles": [
+      "lib/decorate.js",
+      "lib/reply.js",
+      "lib/request.js"
+    ],
+    "derivedFrom": "pr-fastify-02",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-fastify-03",
+    "family": "localization",
+    "repo": "fastify/fastify",
+    "prNumber": 6881,
+    "prUrl": "https://github.com/fastify/fastify/pull/6881",
+    "issueNumber": null,
+    "mergedAt": "2026-07-30T09:20:20Z",
+    "baseCommit": "e6db5733121f126e2470edf3e8be831d12c22f66",
+    "promptSource": "pr-body",
+    "promptText": "fix: uncatchable throws in writeHead when using async hook\n\nCatch the errors throw by `writeHead` when using async `onSend` and `preSerialization` hooks.\n\nCredit @matiasinsaurralde - Thanks for the finding.",
+    "groundTruthFiles": [
+      "lib/hooks.js"
+    ],
+    "derivedFrom": "pr-fastify-03",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-fastify-04",
+    "family": "localization",
+    "repo": "fastify/fastify",
+    "prNumber": 6865,
+    "prUrl": "https://github.com/fastify/fastify/pull/6865",
+    "issueNumber": null,
+    "mergedAt": "2026-07-30T09:22:03Z",
+    "baseCommit": "325682c9e5abb4dce494770c7cdf27139934347d",
+    "promptSource": "pr-body",
+    "promptText": "fix: honor quoted-string in `Content-Type` parameter values\n\n### Summary\n\n`lib/content-type.js` parses parameters with a single regex whose value alternative is `[^;]*`, which is not aware of quoted-strings. Three consequences follow, all reproducible on `main`:\n\n- A `;` inside a quoted parameter value terminates the value early. `name=\"foo;bar\"` is parsed as if `name` were unterminated.\n- Any `key=value;` text inside a quoted value surfaces as an extra parameter of its own. `name=\"a=b;charset=fake\"` produces a phantom `charset` entry that never appeared on the wire.\n- Backslash escapes inside a quoted-string are left untouched instead of being unescaped as required by RFC 9110 §5.6.4.\n\nThe second one has an observable effect on responses. `reply.send()` decides whether to append the default `charset=utf-8` via `contentType.parameters.has('charset')`. A leaked `charset` from inside a quoted parameter value passes that check and suppresses the correct charset on the response.\n\n### Description\n\nThis should align the parameter parser with the grammar defined in RFC 9110 §5.6.6 (`parameter-value = ( token / quoted-string )`) and the quoted-pair rule in §5.6.4.\n\nOne behavior to preserve: invalid/unterminated quoted parameter values must not be observable as valid parameters.",
+    "groundTruthFiles": [
+      "lib/content-type.js"
+    ],
+    "derivedFrom": "pr-fastify-04",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  },
+  {
+    "id": "loc-fastify-05",
+    "family": "localization",
+    "repo": "fastify/fastify",
+    "prNumber": 6889,
+    "prUrl": "https://github.com/fastify/fastify/pull/6889",
+    "issueNumber": null,
+    "mergedAt": "2026-08-03T07:53:19Z",
+    "baseCommit": "74c44c94afea276256721316d25218d1cdd1aae4",
+    "promptSource": "pr-body",
+    "promptText": "fix: do not force close in-flight connections when forceCloseConnections is 'idle'\n\n### Summary\n\n`fastify.close()` destroys connections that are still serving a request when `forceCloseConnections` is `'idle'`. Since `'idle'` is the default whenever the server supports `closeIdleConnections()`, this affects the default configuration.\n\n```\nfastify 5.8.5  (before #6669) → 200 OK\nfastify 5.10.0 (after #6669)  → ECONNRESET\n```\n\nReproduced with a handler that sleeps 400ms while `close()` is called after 100ms.\n\nThe expected shutdown behavior is that idle keep-alive connections are closed while in-flight requests continue.",
+    "groundTruthFiles": [
+      "fastify.js"
+    ],
+    "derivedFrom": "pr-fastify-05",
+    "status": "verified",
+    "notes": "Derived from verified PR-replay instance; ground truth is the merged PR's changed files."
+  }
+]

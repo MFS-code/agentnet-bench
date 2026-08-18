@@ -1,0 +1,322 @@
+[
+  {
+    "id": "pr-django-01",
+    "family": "localization",
+    "repo": "django/django",
+    "prNumber": 21558,
+    "prUrl": "https://github.com/django/django/pull/21558",
+    "issueNumber": null,
+    "mergedAt": "2026-06-26T17:28:11Z",
+    "baseCommit": "99672c672a1537aeb0d1fd5911ca6f04154cc091",
+    "promptSource": "pr-body",
+    "promptText": "Fixed #37191 -- Prevented ValueError in FileBasedCache.touch() for expired keys\n\nThis PR fixes a bug where `FileBasedCache.touch()` raises a `ValueError: I/O operation on closed file` when called on an expired cache key.\n\nThe issue stems from the fact that `self._is_expired(f)` automatically closes the underlying file descriptor when the key's timeout has elapsed. However, the `finally` block still blindly executes `locks.unlock(f)`. Because the file descriptor is already closed, retrieving its file number in the unlock routing utilities triggers a `ValueError`.\n\nA regression test verifying this scenario has also been added to `tests/cache/tests.py`.",
+    "groundTruthFiles": [
+      "django/core/cache/backends/filebased.py"
+    ],
+    "testFiles": [
+      "tests/cache/tests.py"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 9,
+      "deletions": 1
+    },
+    "validateHint": "./runtests.py cache",
+    "flags": [],
+    "notes": "Rejected from PR-replay solely for diff size: 10 changed lines (minimum is 20). File list and self-contained PR description were verified.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37191",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "cache"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-02",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21552,
+    "prUrl": "https://github.com/django/django/pull/21552",
+    "issueNumber": null,
+    "mergedAt": "2026-06-26T17:59:08Z",
+    "baseCommit": "99672c672a1537aeb0d1fd5911ca6f04154cc091",
+    "promptSource": "ticket",
+    "promptText": "PBKDF2PasswordHasher enforces UTF-8 decodable requirement on passwords provided as bytes\n\nBefore 78fac1b0473ed8960ecd2a30aca4fa8420d150b8, `PBKDF2PasswordHasher` (which is the default hasher) used to accept a password of type `bytes` in `make_password` and `check_password`. After that commit, `force_str` is called on the password, raising a decoding error if the bytes are not valid UTF-8. The [https://github.com/django/django/blob/d01aaa5b1c8b89aedbcd9fbed497e4c69c72d0b1/django/utils/crypto.py#L86 pbkdf2 implementation] then actually converts back to `bytes`.\r\n\r\nMinimal example:\r\n\r\n{{{\r\nfrom django.contrib.auth.hashers import make_password\r\nmake_password(b\"\\xc0\", hasher=\"pbkdf2_sha256\")  # fails with DjangoUnicodeDecodeError\r\n}}}\r\n\r\nand also\r\n\r\n{{{\r\nfrom django.contrib.auth.hashers import make_password, check_password\r\nencoded = make_password(b\"\", hasher=\"pbkdf2_sha256\")\r\ncheck_password(b\"\\xc0\", encoded)  # fails with DjangoUnicodeDecodeError\r\n}}}\r\n\r\nA use-case for passing a password of type `bytes` is generated passwords/keys, which can be exposed to the user e.g. via base64 encoding. This maximizes password strength compared to only allowing valid UTF-8 characters, and generating random passwords with a restricted character set is not as straight-forward. Existing applications using passwords of type `bytes` now fail both at making and checking passwords.\r\n\r\nNote that in the same commit `force_str` is also introduced to `MD5PasswordHasher`, but there it makes sense because `.encode()` has been called anyways, i.e. `bytes` was not supported before.",
+    "groundTruthFiles": [
+      "django/contrib/auth/hashers.py",
+      "docs/releases/6.0.7.txt"
+    ],
+    "testFiles": [
+      "tests/auth_tests/test_hashers.py"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 39,
+      "deletions": 31
+    },
+    "validateHint": "./runtests.py auth_tests",
+    "flags": [],
+    "notes": "Trac ticket fetched in tab format; changed-file list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37184",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "auth_tests.test_hashers",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-03",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21606,
+    "prUrl": "https://github.com/django/django/pull/21606",
+    "issueNumber": null,
+    "mergedAt": "2026-07-14T16:29:29Z",
+    "baseCommit": "065a4a4b8d55451c4ffba02e447faf9cf5e8d807",
+    "promptSource": "ticket",
+    "promptText": "Failed deletes in cached_db session backend should log, just like failed writes\n\nThe Security Team closed a report about the cached_db session backend, but in so doing, we noticed that we [https://docs.djangoproject.com/en/dev/topics/http/sessions/#:~:text=If%20writing%20to%20the%20cache%20fails%2C%20the%20exception%20is%20handled%20and%20logged%20via%20the%20sessions%20logger%2C%20to%20avoid%20failing%20an%20otherwise%20successful%20write%20operation recently documented] logging any such exceptions for failed writes.\r\n\r\nWe should handle failed deletes as well, see #34806, which only touched `save()`, not `delete()`. (Starting off as \"bug\" since the docs imply no save-versus-delete distinction, to my ear.)\r\n\r\nThanks LocalHost for the informative report.",
+    "groundTruthFiles": [
+      "django/contrib/sessions/backends/cached_db.py",
+      "docs/topics/http/sessions.txt"
+    ],
+    "testFiles": [
+      "tests/cache/failing_cache.py",
+      "tests/sessions_tests/tests.py"
+    ],
+    "diffStat": {
+      "files": 4,
+      "additions": 56,
+      "deletions": 5
+    },
+    "validateHint": "./runtests.py sessions_tests",
+    "flags": [],
+    "notes": "Trac ticket fetched in tab format; changed-file list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37210",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "sessions_tests.tests",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-04",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21590,
+    "prUrl": "https://github.com/django/django/pull/21590",
+    "issueNumber": null,
+    "mergedAt": "2026-07-23T12:55:10Z",
+    "baseCommit": "21b3a4c4c528ca827adda14b6c4cf045afba6d4f",
+    "promptSource": "pr-body",
+    "promptText": "Fixed #37203 -- Used normalized field names in inspectdb composite primary keys.\n\n`inspectdb` builds `models.CompositePrimaryKey(...)` from the database column names returned by introspection. Some of those column names are later rewritten by `normalize_col_name()` so they can be used as model field names. In those cases, the generated composite primary key can refer to the original database column name instead of the generated model field name.",
+    "groundTruthFiles": [
+      "django/core/management/commands/inspectdb.py"
+    ],
+    "testFiles": [
+      "tests/inspectdb/models.py",
+      "tests/inspectdb/tests.py"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 57,
+      "deletions": 7
+    },
+    "validateHint": "./runtests.py inspectdb",
+    "flags": [],
+    "notes": "Trac ticket was fetched and read, but contained a proposed patch; self-contained PR problem text was used to avoid revealing the diff. File list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37203",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "inspectdb.tests",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-05",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21650,
+    "prUrl": "https://github.com/django/django/pull/21650",
+    "issueNumber": null,
+    "mergedAt": "2026-07-23T14:34:18Z",
+    "baseCommit": "2a5da9d00555beef8e5f6307cfcbfc029d45491e",
+    "promptSource": "ticket",
+    "promptText": "ASGI: Dead persistent postgres connections are not closed when the database is accessed in response_for_exception\n\nThis problem is similar to ticket:31905\r\n\r\nHow to reproduce:\r\n\r\n1. Create a 404 or other exception template that use a db connection.\r\n2. Make a first request to a url that return for example a 404. \r\n3. Restart your db server, forcing connections to be closed.\r\n4. Visit again the same url and you will receive the error \"the connection is closed\".\r\n\r\nTraceback:\r\n\r\n{{{\r\n File \"django/core/handlers/exception.py\", line 42, in inner\r\n    response = await get_response(request)\r\n  File \"django/core/handlers/base.py\", line 235, in _get_response_async\r\n    callback, callback_args, callback_kwargs = self.resolve_request(request)\r\n  File \"django/core/handlers/base.py\", line 313, in resolve_request\r\n    resolver_match = resolver.resolve(request.path_info)\r\n  File \"django/urls/resolvers.py\", line 705, in resolve\r\n    raise Resolver404({\"tried\": tried, \"path\": new_path})\r\nOperationalError: the connection is closed\r\n  File \"django/db/backends/base/base.py\", line 298, in _cursor\r\n    return self._prepare_cursor(self.create_cursor(name))\r\n  File \"django/utils/asyncio.py\", line 26, in inner\r\n    return func(*args, **kwargs)\r\n  File \"django/db/backends/postgresql/base.py\", line 429, in create_cursor\r\n    cursor = self.connection.cursor()\r\n  File \"psycopg/connection.py\", line 213, in cursor\r\n    self._check_connection_ok()\r\n  File \"psycopg/_connection_base.py\", line 524, in _check_connection_ok\r\n    raise e.OperationalError(\"the connection is closed\")\r\nOperationalError: the connection is closed\r\n  File \"django/core/handlers/exception.py\", line 164, in get_exception_response\r\n    response = callback(request, exception=exception)\r\n  File \"django/utils/decorators.py\", line 188, in _view_wrapper\r\n    result = _process_exception(request, e)\r\n  File \"django/utils/decorators.py\", line 186, in _view_wrapper\r\n    response = view_func(request, *args, **kwargs)\r\n  File \"django/views/defaults.py\", line 64, in page_not_found\r\n    body = template.render(context, request)\r\n  File \"django/template/backends/django.py\", line 107, in render\r\n    return self.template.render(context)\r\n  File \"django/template/base.py\", line 169, in render\r\n    with context.bind_template(self):\r\n  File \"contextlib.py\", line 137, in __enter__\r\n    return next(self.gen)\r\n  File \"django/template/context.py\", line 256, in bind_template\r\n    context = processor(self.request)\r\n  File \"core/context_processors.py\", line 15, in global_settings\r\n    site_settings = SiteSettings.get_instance(request=request)\r\n  File \"core/models.py\", line 180, in get_instance\r\n    return SiteSettings.for_request(request)\r\n  File \"wagtail/contrib/settings/models.py\", line 127, in for_request\r\n    site = Site.find_for_request(request)\r\n  File \"wagtail/models/sites.py\", line 157, in find_for_request\r\n    site = Site._find_for_request(request)\r\n  File \"wagtail/models/sites.py\", line 167, in _find_for_request\r\n    site = get_site_for_hostname(hostname, port)\r\n  File \"wagtail/models/sites.py\", line 23, in get_site_for_hostname\r\n    sites = list(\r\n  File \"django/db/models/query.py\", line 400, in __iter__\r\n    self._fetch_all()\r\n  File \"django/db/models/query.py\", line 1928, in _fetch_all\r\n    self._result_cache = list(self._iterable_class(self))\r\n  File \"django/db/models/query.py\", line 91, in __iter__\r\n    results = compiler.execute_sql(\r\n  File \"django/db/models/sql/compiler.py\", line 1572, in execute_sql\r\n    cursor = self.connection.cursor()\r\n  File \"django/utils/asyncio.py\", line 26, in inner\r\n    return func(*args, **kwargs)\r\n  File \"django/db/backends/base/base.py\", line 320, in cursor\r\n    return self._cursor()\r\n  File \"django/db/backends/base/base.py\", line 297, in _cursor\r\n    with self.wrap_database_errors:\r\n  File \"django/db/utils.py\", line 91, in __exit__\r\n    raise dj_exc_value.with_traceback(traceback) from exc_value\r\n  File \"django/db/backends/base/base.py\", line 298, in _cursor\r\n    return self._prepare_cursor(self.create_cursor(name))\r\n  File \"django/utils/asyncio.py\", line 26, in inner\r\n    return func(*args, **kwargs)\r\n  File \"django/db/backends/postgresql/base.py\", line 429, in create_cursor\r\n    cursor = self.connection.cursor()\r\n  File \"psycopg/connection.py\", line 213, in cursor\r\n    self._check_connection_ok()\r\n  File \"psycopg/_connection_base.py\", line 524, in _check_connection_ok\r\n    raise e.OperationalError(\"the connection is closed\")\r\n}}}\r\n\r\nThis problem could be solved, removing the argument **thread_sensitive** from **sync_to_async** in **convert_exception_to_response** function [[https://github.com/django/django/blob/f05edb2b43c347d4929efd52c8e2b4e08839f542/django/core/handlers/exception.py#L45|Link to Repo File]]. \r\n\r\nWith this change, the thread used will be the same of the outer task, where the connections were already checked in request_start signal by close_old_connections.\r\n\r\n\r\n\r\n\r\n\r\n",
+    "groundTruthFiles": [
+      "django/contrib/staticfiles/handlers.py",
+      "django/core/handlers/exception.py",
+      "docs/releases/6.2.txt"
+    ],
+    "testFiles": [
+      "tests/asgi/tests.py",
+      "tests/asgi/urls.py",
+      "tests/staticfiles_tests/test_handlers.py"
+    ],
+    "diffStat": {
+      "files": 6,
+      "additions": 80,
+      "deletions": 5
+    },
+    "validateHint": "./runtests.py asgi staticfiles",
+    "flags": [],
+    "notes": "Trac ticket fetched in tab format; changed-file list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/36027",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "asgi.tests",
+      "staticfiles_tests.test_handlers",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-06",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21693,
+    "prUrl": "https://github.com/django/django/pull/21693",
+    "issueNumber": null,
+    "mergedAt": "2026-07-31T07:52:35Z",
+    "baseCommit": "50d706d0aebcc2d073c8d034b6e22fc98fad49f2",
+    "promptSource": "pr-body",
+    "promptText": "Fixed #37238 -- Fixed unintentional fallback to python default for a db_default.\n\nOn 6.1, `DatabaseDefault` was made to not count as having a primary key set in `_is_pk_set()`. That takes a different branch in `save()` for foreign keys that are also primary keys, for example multi-table inheritance, where the Python default is unexpectedly picked instead of a database default.\n\nRegression in a2348c85fc6c20087935c74cd99340dd4ef2dcdc.",
+    "groundTruthFiles": [
+      "django/db/models/base.py",
+      "docs/ref/models/instances.txt",
+      "docs/releases/6.1.txt"
+    ],
+    "testFiles": [
+      "tests/field_defaults/models.py",
+      "tests/field_defaults/tests.py"
+    ],
+    "diffStat": {
+      "files": 5,
+      "additions": 43,
+      "deletions": 4
+    },
+    "validateHint": "./runtests.py field_defaults",
+    "flags": [],
+    "notes": "Trac ticket was fetched and read, but contained a proposed patch; self-contained PR problem text was used to avoid revealing the diff. File list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37238",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "field_defaults.tests",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-07",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21709,
+    "prUrl": "https://github.com/django/django/pull/21709",
+    "issueNumber": null,
+    "mergedAt": "2026-07-31T15:05:54Z",
+    "baseCommit": "2b0e08a149b2036352684b8247f35c031cf61504",
+    "promptSource": "pr-body",
+    "promptText": "Fixed #37236 -- Allowed altering spatial indexes on RasterField.\n\nPostGIS `_alter_field` only treated `GeometryField` when toggling `spatial_index`, so `RasterField` indexes were never added or removed on alter. Use `BaseSpatialField` so both geometry and raster fields are handled. Raster index SQL already uses `ST_ConvexHull`.\n\nTests\n\npython -Wall runtests.py --settings=test_postgis_local -v2 \\\n  gis_tests.gis_migrations.test_operations.OperationTests.test_alter_raster_field_add_spatial_index \\\n  gis_tests.gis_migrations.test_operations.OperationTests.test_alter_raster_field_remove_spatial_index",
+    "groundTruthFiles": [
+      "AUTHORS",
+      "django/contrib/gis/db/backends/postgis/schema.py"
+    ],
+    "testFiles": [
+      "tests/gis_tests/gis_migrations/test_operations.py"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 43,
+      "deletions": 3
+    },
+    "validateHint": "./runtests.py gis_tests.gis_migrations",
+    "flags": [],
+    "notes": "Trac endpoint rate-limited before this ticket could be fetched; retained because the PR body is self-contained. File list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37236",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "gis_tests.gis_migrations.test_operations",
+      "--parallel=1"
+    ],
+    "status": "rejected",
+    "rejectReason": "Ground-truth GIS tests cannot run on the default SQLite test setup: gis_tests requires a spatial database backend (the PR specifies a local PostGIS test configuration)."
+  },
+  {
+    "id": "pr-django-08",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21694,
+    "prUrl": "https://github.com/django/django/pull/21694",
+    "issueNumber": null,
+    "mergedAt": "2026-08-04T18:57:56Z",
+    "baseCommit": "f00270d05e3510f2edc8ae012418d1dfe34d99f5",
+    "promptSource": "pr-body",
+    "promptText": "Fixed #37239 -- Cleared stale db_default when pk comes from related object expression.\n\nBefore, a stale `DatabaseDefault` object might have lingered on the related object assigned to a second object, ultimately causing the db_default expression to be evaluated again when the second object is saved, instead of the related object's pk being used.",
+    "groundTruthFiles": [
+      "django/db/models/base.py"
+    ],
+    "testFiles": [
+      "tests/field_defaults/models.py",
+      "tests/field_defaults/tests.py"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 47,
+      "deletions": 4
+    },
+    "validateHint": "./runtests.py field_defaults",
+    "flags": [],
+    "notes": "Trac endpoint rate-limited before this ticket could be fetched; retained because the PR body is self-contained. File list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37239",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "field_defaults.tests",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  },
+  {
+    "id": "pr-django-09",
+    "family": "pr-replay",
+    "repo": "django/django",
+    "prNumber": 21690,
+    "prUrl": "https://github.com/django/django/pull/21690",
+    "issueNumber": null,
+    "mergedAt": "2026-08-05T14:26:03Z",
+    "baseCommit": "cef2346abf8d6e9e61a5a3599fbcf72163e6a6e5",
+    "promptSource": "pr-body",
+    "promptText": "Fixed #37224 -- Skipped questioner for changes on unmanaged model fields.\n\nShort-circuits the migration questioner for unmanaged models when adding NOT NULL fields or altering null to NOT NULL, since unmanaged models don't own their database schema and no DDL is executed for them.",
+    "groundTruthFiles": [
+      "django/db/migrations/autodetector.py"
+    ],
+    "testFiles": [
+      "tests/migrations/test_autodetector.py"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 64,
+      "deletions": 1
+    },
+    "validateHint": "./runtests.py migrations",
+    "flags": [],
+    "notes": "Trac endpoint rate-limited before this ticket could be fetched; retained because the PR body is self-contained. File list verified via GitHub API.",
+    "ticketUrl": "https://code.djangoproject.com/ticket/37224",
+    "validateCmd": [
+      ".bench-venv/bin/python",
+      "tests/runtests.py",
+      "migrations.test_autodetector",
+      "--parallel=1"
+    ],
+    "status": "verified"
+  }
+]

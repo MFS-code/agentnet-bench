@@ -1,0 +1,323 @@
+[
+  {
+    "id": "pr-redis-01",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15356,
+    "prUrl": "https://github.com/redis/redis/pull/15356",
+    "issueNumber": null,
+    "mergedAt": "2026-06-24T09:17:55Z",
+    "baseCommit": "d2d3390d0c4d01ab7bfb46054ad0d5003d63c11b",
+    "promptSource": "pr-body",
+    "promptText": "Fix NULL deref in ACL LOAD with internal (user-less) connections\n\n## Problem\n`ACLLoadFromFile()` iterates `server.clients` to rebind users and drop pub/sub clients whose channel ACLs changed. Before this fix the loop only skipped `CLIENT_MASTER` clients before dereferencing `c->user->name`.\n\nInternal cluster connections (`AUTH \"internal connection\" <secret>`) set `c->user = NULL` and `CLIENT_INTERNAL`, but **not** `CLIENT_MASTER`. So if an internal connection is open when `ACL LOAD` runs, the loop dereferences a NULL `c->user` and crashes the node.",
+    "groundTruthFiles": [
+      "src/acl.c"
+    ],
+    "testFiles": [
+      "tests/unit/acl.tcl"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 36,
+      "deletions": 2
+    },
+    "validateHint": "./runtest --single unit/acl",
+    "flags": [],
+    "notes": "No linked issue in the PR body; self-contained problem section used. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/acl",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Focused ./runtest --single unit/acl --clients 4 did not complete within the 15-minute cap in either gate; both gate workspaces contained test artifacts, and the end-to-end retry was stopped after 31m06s."
+  },
+  {
+    "id": "pr-redis-02",
+    "family": "localization",
+    "repo": "redis/redis",
+    "prNumber": 15357,
+    "prUrl": "https://github.com/redis/redis/pull/15357",
+    "issueNumber": null,
+    "mergedAt": "2026-06-24T10:00:44Z",
+    "baseCommit": "d2d3390d0c4d01ab7bfb46054ad0d5003d63c11b",
+    "promptSource": "pr-body",
+    "promptText": "Fix module numeric config crash on missing config\n\n## Issue\n\n`RedisModule_ConfigSetNumeric()` could crash when called with a non-existent config name. `moduleSetNumericConfig()` did not check whether `getMutableConfig()` returned `NULL` before dereferencing `config->type`, unlike the existing bool config setter path.\n\nAdd TCL coverage for `configaccess.setnumeric nonexistent_config 1` to verify the module API returns an error instead of crashing.",
+    "groundTruthFiles": [
+      "src/config.c"
+    ],
+    "testFiles": [
+      "tests/unit/moduleapi/configaccess.tcl"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 3,
+      "deletions": 0
+    },
+    "validateHint": "./runtest --single unit/moduleapi/configaccess",
+    "flags": [],
+    "notes": "Rejected from PR-replay solely for diff size: 3 changed lines (minimum is 20). File list and self-contained PR description were verified.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/moduleapi/configaccess",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Not retried after the narrow representative Redis Tcl validator exceeded 15 minutes in each gate (31m06s end to end with --clients 4)."
+  },
+  {
+    "id": "pr-redis-03",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15409,
+    "prUrl": "https://github.com/redis/redis/pull/15409",
+    "issueNumber": 15404,
+    "mergedAt": "2026-07-07T01:48:48Z",
+    "baseCommit": "5b22a09918743ba72952e35e431db23eb3d19605",
+    "promptSource": "pr-body",
+    "promptText": "Fix crash on CONFIG SET of TLS options in non-TLS builds\n\nWhen Redis is built without `OpenSSL/TLS`, `tls-port`, `tls-replication`, and `tls-cluster` remain runtime-modifiable via `CONFIG SET`. Their config apply callbacks call `connTypeConfigure(connectionTypeTls(), ...)`, but in a non-TLS build `connectionTypeTls()` returns `NULL` and `connTypeConfigure()` dereferences it unconditionally.\n\nA regression test in `introspection.tcl` asserts that setting `tls-port`, `tls-replication`, and `tls-cluster` leaves the server responding to `PING`.",
+    "groundTruthFiles": [
+      "src/config.c"
+    ],
+    "testFiles": [
+      "tests/unit/introspection.tcl"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 29,
+      "deletions": 7
+    },
+    "validateHint": "./runtest --single unit/introspection",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; self-contained PR text used after removing the prescriptive fix clause. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/introspection",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Not retried after the narrow representative Redis Tcl validator exceeded 15 minutes in each gate (31m06s end to end with --clients 4)."
+  },
+  {
+    "id": "pr-redis-04",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15433,
+    "prUrl": "https://github.com/redis/redis/pull/15433",
+    "issueNumber": 15389,
+    "mergedAt": "2026-07-10T13:52:37Z",
+    "baseCommit": "6bf6224c3dad518329ddc893ef9c5d58dcbabdeb",
+    "promptSource": "pr-body",
+    "promptText": "Fix signed overflow in BITFIELD #offset parsing\n\n`BITFIELD` and `BITFIELD_RO` support `#<offset>` syntax, where the parsed offset is multiplied by the bitfield width before use. For very large offsets, that multiplication could overflow `long long` before the existing range checks ran.\n\nThis PR fixes #15389 by rejecting `#<offset>` values that would overflow before applying the width multiplier, returning the existing `ERR bit offset is not an integer or out of range` error instead.\n\nTests:\n- `./runtest --single unit/bitfield`\n- Verified with a UBSAN build that both repro commands return an error and the server remains alive:\n  - `BITFIELD_RO k GET i64 '#144115188075855872'`\n  - `BITFIELD k GET i64 '#144115188075855872'`",
+    "groundTruthFiles": [
+      "src/bitops.c"
+    ],
+    "testFiles": [
+      "tests/unit/bitfield.tcl"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 18,
+      "deletions": 3
+    },
+    "validateHint": "./runtest --single unit/bitfield",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; self-contained PR text used. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/bitfield",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Not retried after the narrow representative Redis Tcl validator exceeded 15 minutes in each gate (31m06s end to end with --clients 4)."
+  },
+  {
+    "id": "pr-redis-05",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15392,
+    "prUrl": "https://github.com/redis/redis/pull/15392",
+    "issueNumber": 15384,
+    "mergedAt": "2026-07-13T09:22:42Z",
+    "baseCommit": "c5ac971438eeae2d14c11fbe856046adc967f3ed",
+    "promptSource": "pr-body",
+    "promptText": "Fix server crash on VRANDMEMBER with LLONG_MIN count\n\n## The problem\n\n`VRANDMEMBER key <count>` crashes the server when `count` is `LLONG_MIN` (`-9223372036854775808`) and the set is non-empty. It is remotely triggerable.\n\nA negative count means \"return `abs(count)` elements, allowing duplicates\". For `count == LLONG_MIN`, the true magnitude (`2^63`) is not representable as a positive `long long`, so the value remains negative and reaches the module reply API, where Redis aborts on a non-negative-length assertion.\n\n## Reproduce / verify\n\nBefore the fix, on a non-empty vector set:\n\n```\n> VADD myset VALUES 3 1 2 3 elem1\n> VRANDMEMBER myset -9223372036854775808\nError: Server closed the connection\n```\n\nExpected behavior: the command returns an out-of-range error and the server remains responsive.",
+    "groundTruthFiles": [
+      "modules/vector-sets/vset.c"
+    ],
+    "testFiles": [
+      "modules/vector-sets/tests/vrandmember.py"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 41,
+      "deletions": 0
+    },
+    "validateHint": "python3 modules/vector-sets/tests/vrandmember.py",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; PR problem/reproduction text was used with implementation guidance removed. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "python3",
+      "modules/vector-sets/tests/vrandmember.py"
+    ],
+    "status": "rejected",
+    "rejectReason": "The listed Python file only defines test classes and exits without running them. A non-vacuous gate needs make -C modules/vector-sets, redis-py, and managed Redis processes loading vset.so; this was not added after the representative Redis retry consumed 31m06s."
+  },
+  {
+    "id": "pr-redis-06",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15436,
+    "prUrl": "https://github.com/redis/redis/pull/15436",
+    "issueNumber": 15387,
+    "mergedAt": "2026-07-20T03:05:42Z",
+    "baseCommit": "c5ac971438eeae2d14c11fbe856046adc967f3ed",
+    "promptSource": "pr-body",
+    "promptText": "Fix AOF rewrite crash on module types with a NULL aof_rewrite callback\n\n## Problem\n\nThe `aof_rewrite` method is optional for a module data type. The built-in Vector Set type registers its type with `aof_rewrite = NULL`. During a *pure* AOF rewrite (`aof-use-rdb-preamble no`), the rewrite path invokes that callback unconditionally, so a database containing a Vector Set key crashes the AOF rewrite child process with a NULL-pointer dereference. The parent process survives, but `aof_last_bgrewrite_status` becomes `err` and AOF compaction/rewrite stays broken.\n\nThis does not lose data. A type without an `aof_rewrite` callback is still persisted through the RDB preamble and through the verbatim commands already appended to the incremental AOF. Only rewriting the AOF base file in pure-AOF mode is affected.",
+    "groundTruthFiles": [
+      "src/aof.c"
+    ],
+    "testFiles": [
+      "modules/vector-sets/tests/aof_rewrite.py"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 61,
+      "deletions": 0
+    },
+    "validateHint": "python3 modules/vector-sets/tests/aof_rewrite.py",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; PR problem text used with implementation guidance removed. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "python3",
+      "modules/vector-sets/tests/aof_rewrite.py"
+    ],
+    "status": "rejected",
+    "rejectReason": "The listed Python file only defines test classes and exits without running them. A non-vacuous gate needs make -C modules/vector-sets, redis-py, and managed Redis processes loading vset.so; this was not added after the representative Redis retry consumed 31m06s."
+  },
+  {
+    "id": "pr-redis-07",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15453,
+    "prUrl": "https://github.com/redis/redis/pull/15453",
+    "issueNumber": 15452,
+    "mergedAt": "2026-07-22T08:29:29Z",
+    "baseCommit": "f76dff71ec60a203f55b00224bee2391f9445223",
+    "promptSource": "pr-body",
+    "promptText": "Wake blocked list clients when SORT STORE overwrites a key\n\nBLPOP/BLMOVE/BLMOVEM EXACTLY clients blocked on a key stayed asleep when `SORT ... STORE` turned that key into a list by overwriting it, because the overwrite path never signaled blocked clients at all.\n\nWhen a key is overwritten with a list, waiters must be woken appropriately. If it was already a list, only \"grew\" waiters should wake. If the type changed into a list, plain BLPOP/BLMOVE and modules should wake as they do for a fresh key.",
+    "groundTruthFiles": [
+      "src/db.c"
+    ],
+    "testFiles": [
+      "tests/unit/type/list-4.tcl",
+      "tests/unit/type/list.tcl"
+    ],
+    "diffStat": {
+      "files": 3,
+      "additions": 38,
+      "deletions": 0
+    },
+    "validateHint": "./runtest --single unit/type/list",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; self-contained PR text used after removing implementation-specific function names. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/type/list",
+      "--single",
+      "unit/type/list-4",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Not retried after the narrow representative Redis Tcl validator exceeded 15 minutes in each gate (31m06s end to end with --clients 4)."
+  },
+  {
+    "id": "pr-redis-08",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15569,
+    "prUrl": "https://github.com/redis/redis/pull/15569",
+    "issueNumber": null,
+    "mergedAt": "2026-08-04T02:42:20Z",
+    "baseCommit": "de3ea25a9f486a44467cad0628bdb2d0a36aabf0",
+    "promptSource": "pr-body",
+    "promptText": "Fix XDELEX DELREF propagation for deleted entries\n\n## Problem\n\n`XDELEX ... DELREF` removes dangling consumer-group PEL references even when the stream entry was already removed, as documented. However, the command only updated write bookkeeping when it deleted an actual stream entry.\n\nFor an entry previously removed by `XDEL`, the in-memory PEL cleanup succeeded but the command was not propagated to AOF or replicas. Reloading the AOF therefore restored the pending entry.\n\n## User impact\n\n`XDELEX ... DELREF` must produce consistent PEL state across the primary, replicas, and AOF reloads for already-deleted stream entries. Command reply semantics should remain unchanged.",
+    "groundTruthFiles": [
+      "src/t_stream.c"
+    ],
+    "testFiles": [
+      "tests/unit/type/stream.tcl"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 61,
+      "deletions": 10
+    },
+    "validateHint": "./runtest --single unit/type/stream",
+    "flags": [],
+    "notes": "No linked issue in the PR body; self-contained problem section used. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/type/stream",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Not retried after the narrow representative Redis Tcl validator exceeded 15 minutes in each gate (31m06s end to end with --clients 4)."
+  },
+  {
+    "id": "pr-redis-09",
+    "family": "pr-replay",
+    "repo": "redis/redis",
+    "prNumber": 15594,
+    "prUrl": "https://github.com/redis/redis/pull/15594",
+    "issueNumber": 15562,
+    "mergedAt": "2026-08-06T08:52:32Z",
+    "baseCommit": "ca54198dd5f628e621156d0b245ec7919aca1ecf",
+    "promptSource": "pr-body",
+    "promptText": "Fix use-after-free in handleClientsBlockedOnKey\n\nhandleClientsBlockedOnKey() used a list iterator while reprocessing clients blocked on the same key. Reprocessing one client may trigger client eviction, which can remove another blocked client and free the node cached by the iterator, resulting in a use-after-free.\n\nThe behavior must preserve FIFO order for clients that remain blocked, and must remain safe when reprocessing removes all blocked clients and frees the list.",
+    "groundTruthFiles": [
+      "src/blocked.c"
+    ],
+    "testFiles": [
+      "tests/unit/client-eviction.tcl"
+    ],
+    "diffStat": {
+      "files": 2,
+      "additions": 57,
+      "deletions": 5
+    },
+    "validateHint": "./runtest --single unit/client-eviction",
+    "flags": [],
+    "notes": "Linked GitHub issue fetched and read; self-contained PR text used after removing the implementation prescription. File list verified via GitHub API.",
+    "ticketUrl": null,
+    "validateCmd": [
+      "./runtest",
+      "--single",
+      "unit/client-eviction",
+      "--clients",
+      "4"
+    ],
+    "status": "rejected",
+    "rejectReason": "Not retried after the narrow representative Redis Tcl validator exceeded 15 minutes in each gate (31m06s end to end with --clients 4)."
+  }
+]
